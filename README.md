@@ -1,28 +1,115 @@
 # paseo-switchboard
 
-An account switcher for [Paseo](https://paseo.sh) agents.
+An account switcher for [Paseo](https://paseo.sh) agents. Use several accounts per provider (Claude, Codex, Antigravity) side by side, pick the account per agent, and let agents move to the next account when one hits its limit, without ever jumping to an account you want to keep out of that.
 
-> **Status: work in progress.** Nothing is installable yet. This page is a placeholder
-> while the first version is being written.
+> Status: **0.1.0**, early. The logic is covered by tests with made-up accounts. See [Known limits](#known-limits) and [Verified vs. not verified](#verified-vs-not-verified).
 
-## What it will do
+## Features
 
-- Use **several accounts per provider** side by side: Claude, Codex and Antigravity.
-- **Pick the account per agent**, and switch a running agent to another one.
-- Set a **default account** per provider, and lock an account so it can never become the default by accident.
-- **Switch automatically** when an account hits its usage limit, in an order you choose.
-- **Take accounts out of the automatic switch.** An excluded account is only used when you pick it yourself, so a work account never takes over silently.
-- **Privacy switch:** account addresses are hidden by default (only your own label is shown). You can mask them or show them in full, in the plugin settings.
+- **Several accounts per provider.** Add, name and remove accounts. Each account gets its own isolated configuration directory, so logins do not collide.
+- **Account per agent.** Start an agent with a chosen account, or switch it with `/account <label>`.
+- **Default account per provider.** New agents start there. The default only changes when you change it.
+- **Automatic switch at a limit** ("5-hour limit reached" and similar), in an order you choose.
+- **Keep accounts out of the automatic switch.** Per account: *Do not use automatically* (never chosen by the switch, only when you pick it yourself) and *Lock as default* (can never become the default by accident). Example: a work account and a private one, and a limit must not silently move you to the work account.
+- **Privacy switch.** Addresses are hidden by default. See [Privacy](#privacy).
+- *Not yet:* per-account usage display (planned).
 
 ## Install
 
-Not yet. Once the first release is out, you will add the plugin in Paseo under
-**Settings → Plugins** with this source:
+In Paseo open **Settings → Plugins** and add this source:
 
 ```
 git:https://github.com/Burgerlein/paseo-switchboard.git
 ```
 
+or from a terminal: `paseo plugin install git:https://github.com/Burgerlein/paseo-switchboard.git`. Plugins run unsandboxed on the daemon host; read the code first if in doubt.
+
+## Add an account
+
+1. Open **Settings → Accounts** (this plugin's screen), section **Add account**.
+2. Choose the provider, give the account a label such as `work` or `personal`. The address is optional; it is only used to detect that you added the same login twice.
+3. Log in once with the account's own directory. The directory is `<paseo home>/switchboard/accounts/<provider>-<label>`. For Claude, for example:
+   ```
+   CLAUDE_CONFIG_DIR="<paseo home>/switchboard/accounts/claude-work" claude
+   ```
+   then `/login`. Codex uses `CODEX_HOME` the same way.
+
+The plugin never copies or reads these logins; the provider CLI does.
+
+## Set the default
+
+In **Accounts**, press *Make default* on an account. New agents of that provider then use it. With no default, agents use the provider's own login as if the plugin were not installed. Lock an account with *Lock as default* to prevent it from ever becoming the default.
+
+## Choose the account for an agent
+
+- **New agent:** pass `SWITCHBOARD_ACCOUNT=<label>` in the agent's environment, e.g. `paseo run --env SWITCHBOARD_ACCOUNT=work ...`. Without it, the default is used. An explicit choice is honoured even for accounts marked *Do not use automatically*.
+- **Running agent:** type `/account` to list accounts, `/account <label>` to pick one, `/account default` to release. The change applies when the agent's session next starts.
+- **Label:** an agent label `switchboard.account=<label>` is read when a session is opened again (resume). It is not visible while an agent is first created, which is why the environment variable exists.
+
+## Automatic switch and the exclusion list
+
+When a turn fails with a limit message, the agent is assigned the next account in your order. Rules:
+
+- Accounts with *Do not use automatically* are never chosen. If no other account is left, nothing happens; the agent stays where it is.
+- The account that just ran out and accounts already tried are skipped.
+- The default account is never changed by a switch.
+- The new account is used when the agent's session starts again; a session that is already running keeps its process.
+
+Order is set with *Move up* per account. Accounts not in the order follow in the order they were added. The whole feature can be turned off in the same screen.
+
+## Privacy
+
+Account addresses, organizations and ids are sensitive, especially in screenshots and shared bug reports. In **Settings → Accounts → Privacy** each user chooses:
+
+| Mode | Shows |
+| --- | --- |
+| **Hide** (default) | Only your label, such as `work`. |
+| **Mask** | `t***@example.com`, organization shortened. |
+| **Show in full** | Everything. |
+
+The setting applies to the screen, the log, error messages and the **Copy diagnostics** button. Diagnostics never contain tokens, and no unredacted address unless you chose *full*. Addresses are only compared to detect duplicate accounts and are never written to the log. Tests with made-up addresses check that none appears in the screen data, log text, errors or diagnostics in the default mode.
+
+## Security
+
+- State is a JSON file at `<paseo home>/switchboard/state.json` (mode 0600), written atomically with up to five rotating backups. It holds labels, directories, flags and, if you entered them, addresses. **No tokens or passwords.**
+- Provider logins stay in each account's own directory, managed by the provider CLI.
+- The plugin does not read credentials, does not make network requests, and does not change your global `~/.claude` or `~/.codex`.
+- It sets environment variables for new sessions (`CLAUDE_CONFIG_DIR`, `CODEX_HOME`, ...) and nothing else.
+
+## Known limits
+
+- **Claude / Codex:** isolation uses `CLAUDE_CONFIG_DIR` (plus `CLAUDE_SECURESTORAGE_CONFIG_DIR`) and `CODEX_HOME`. On macOS, Claude may keep a login in the keychain; whether the second variable fully separates it is not verified here.
+- **Antigravity:** the CLI keeps one Google login per machine by default (OS keyring entry), and per-account directories are an open feature request upstream. The plugin passes `AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1` and a private `HOME`, a workaround reported by the community. **Experimental and unverified;** it may not separate accounts.
+- **Account at creation:** the plugin cannot read agent labels while an agent is created; use `SWITCHBOARD_ACCOUNT` or the default.
+- **Switching a running session** is not possible; changes apply when a session starts again.
+- **Limit detection** relies on message text and may miss new wordings.
+- **Usage display** is not implemented in 0.1.0.
+
+## Verified vs. not verified
+
+Tested with made-up accounts only: all account, default, lock, exclusion, order and switch rules (unit tests); state file recovery; privacy output; plugin loading, RPC, state file and environment injection in an isolated Paseo daemon. Not tested with real logins: actual login separation per provider, real limit messages, Antigravity.
+
+## Troubleshooting
+
+- `paseo plugin logs paseo-switchboard` shows the plugin log (already redacted).
+- An agent uses the wrong account: check **Accounts** for the default, and that the agent has no `/account` assignment.
+- A corrupt state file is replaced by the newest backup automatically.
+- Use **Copy diagnostics** in bug reports; it is redacted.
+
+## Development
+
+```
+npm install
+npm run typecheck
+npm test
+```
+
+See [CONTRIBUTING.md](CONTRIBUTING.md). Test against a separate Paseo home, never your real one.
+
+## Thanks
+
+[ZeroSub](https://github.com/kapybara-org/zerosub) (MIT) solves a similar problem and was read for inspiration. This plugin is separate code.
+
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE). German version: [README.de.md](README.de.md).

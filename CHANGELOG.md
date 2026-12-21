@@ -1,0 +1,13 @@
+# Changelog
+
+## 0.1.0
+
+First release.
+
+- Several accounts per provider (Claude, Codex, Antigravity), each with an isolated config directory.
+- Default account per provider; "Lock as default"; "Do not use automatically".
+- Account per agent via `SWITCHBOARD_ACCOUNT`, `/account`, or agent label on later sessions.
+- Automatic switch on limit with a configurable order.
+- Privacy modes hide (default), mask, full, applied to screen, log, errors and diagnostics.
+- State file with atomic writes and rotating backups.
+- Decisions: Antigravity separation is experimental; usage display is deferred; a running session is not restarted by a switch.
