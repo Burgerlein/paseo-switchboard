@@ -13,6 +13,7 @@ import type { PrivacyMode, SwitchboardState } from "./shared/types";
 
 const VERSION = "0.1.0";
 const LABEL_KEY = "switchboard.account";
+const ENV_KEY = "SWITCHBOARD_ACCOUNT";
 
 export default function contribute(server: PluginServerContext) {
   const home = process.env.PASEO_HOME ?? join(homedir(), ".paseo");
@@ -77,17 +78,26 @@ export default function contribute(server: PluginServerContext) {
     if (!provider) return;
     try {
       const s = await current();
+      // Labels are not visible while an agent is being created; they apply to later sessions.
       let labelRef: string | null = null;
       try {
         const snap = await ctx.paseo.agents.ref(request.agentId).refresh();
         labelRef = snap?.agent.labels?.[LABEL_KEY] ?? null;
-      } catch {
-        /* label is optional */
+        if (!snap) {
+          const listed = await ctx.paseo.agents.list({});
+          const hit = listed.entries.find((e) => e.agent.id === request.agentId);
+          labelRef = hit?.agent.labels?.[LABEL_KEY] ?? null;
+        }
+      } catch (e) {
+        await log(`agent label not readable: ${String(e)}`);
       }
-      const account = resolveForAgent(s, provider, request.agentId, labelRef);
+      // A creator may also pass SWITCHBOARD_ACCOUNT=<label> in the agent's env (usable at creation).
+      const envRef = request.env[ENV_KEY] ?? null;
+      const account = resolveForAgent(s, provider, request.agentId, envRef ?? labelRef);
       if (!account) return;
       await log(`agent ${request.agentId} (${provider}) starts with account "${account.label}"`);
-      return { ...request, env: { ...request.env, ...envForAccount(account) } };
+      const { [ENV_KEY]: _drop, ...restEnv } = request.env;
+      return { ...request, env: { ...restEnv, ...envForAccount(account) } };
     } catch (e) {
       await log(`account selection failed, using the provider login: ${String(e)}`);
     }
