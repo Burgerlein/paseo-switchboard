@@ -1,9 +1,11 @@
 import { mkdir, readFile, rename, writeFile, copyFile, readdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { emptyState } from "../shared/accounts";
+import { toPublic } from "../shared/public";
 import type { SwitchboardState } from "../shared/types";
 
 const FILE = "state.json";
+export const PUBLIC_FILE = "accounts.public.json";
 const KEEP_BACKUPS = 5;
 
 export function isState(v: unknown): v is SwitchboardState {
@@ -49,5 +51,14 @@ export async function saveState(dir: string, state: SwitchboardState, now = Date
   }
   const tmp = `${path}.tmp-${process.pid}`;
   await writeFile(tmp, JSON.stringify(state, null, 2), { mode: 0o600 });
+  await rename(tmp, path);
+}
+
+/** Writes the public read file for other tools atomically (see shared/public.ts). */
+export async function savePublic(dir: string, state: SwitchboardState): Promise<void> {
+  await mkdir(dir, { recursive: true, mode: 0o700 });
+  const path = join(dir, PUBLIC_FILE);
+  const tmp = `${path}.tmp-${process.pid}`;
+  await writeFile(tmp, `${JSON.stringify(toPublic(state), null, 2)}\n`, { mode: 0o600 });
   await rename(tmp, path);
 }

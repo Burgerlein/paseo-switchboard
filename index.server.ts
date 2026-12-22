@@ -8,7 +8,7 @@ import { actRpc, diagnosticsRpc, settings, stateRpc } from "./shared/rpc";
 import { isLimitMessage, nextForAgent, openSession } from "./shared/selection";
 import { assignAgent, findAccount } from "./shared/accounts";
 import { toView } from "./shared/view";
-import { loadState, saveState } from "./server/store";
+import { loadState, savePublic, saveState } from "./server/store";
 import type { Account, PrivacyMode, SwitchboardState } from "./shared/types";
 
 const VERSION = "0.1.0";
@@ -39,8 +39,17 @@ export default function contribute(server: PluginServerContext) {
       const r = await loadState(dir);
       state = r.state;
       recovered = r.recovered;
+      await writePublic(state);
     }
     return state;
+  }
+  /** The public read file must never break an action; a failure is only logged. */
+  async function writePublic(s: SwitchboardState) {
+    try {
+      await savePublic(dir, s);
+    } catch (e) {
+      console.log(`[switchboard] ${redact(`public file not written: ${String(e)}`, s, await mode())}`);
+    }
   }
   /** Serialises writes so concurrent actions cannot overwrite each other. */
   function update(fn: (s: SwitchboardState) => { ok: boolean; error?: string; value?: SwitchboardState }) {
@@ -50,6 +59,7 @@ export default function contribute(server: PluginServerContext) {
       if (r.ok && r.value) {
         await saveState(dir, r.value);
         state = r.value;
+        await writePublic(r.value);
       }
       return r;
     });
