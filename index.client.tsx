@@ -35,12 +35,12 @@ export default function contribute(client: PluginClientContext) {
           text = r.ok ? `Account set to ${target?.label ?? "default"}. Takes effect when the session restarts.` : (r.error ?? "Failed.");
         }
       }
-      await paseo.agents.ref(agent.id).timeline.append({ type: "plugin", id: `switchboard-${Date.now()}`, kind: "switchboard.note", version: 1, data: { text } });
+      await paseo.agents.ref(agent.id).timeline.append({ type: "plugin", id: `switchboard-${Date.now()}`, kind: "switchboard-note", version: 1, data: { text } });
     },
   });
 
   const offNote = client.addTimelineRenderer({
-    kind: "switchboard.note",
+    kind: "switchboard-note",
     version: 1,
     schema: z.object({ text: z.string() }),
     Component: ({ item }) => <Text>{item.data.text}</Text>,

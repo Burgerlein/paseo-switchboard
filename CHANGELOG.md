@@ -6,6 +6,7 @@
 - `SWITCHBOARD_ALLOWED=<label,label>` limits an agent's automatic switch to the listed accounts.
 - `accounts.public.json`: read file for other tools with labels, switches and assignments only.
 - README: "Integration for other tools".
+- Fix: the plugin failed to load on newer Paseo versions ("Invalid timeline renderer kind"); the `/account` note now uses the kind `switchboard-note`.
 
 ## 0.1.0
 
