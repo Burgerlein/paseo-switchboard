@@ -1,15 +1,15 @@
-import type { PluginServerContext } from "@getpaseo/plugin/server";
+import type { PluginHookContext, PluginServerContext } from "@getpaseo/plugin/server";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { envForAccount, providerOfAgent } from "./shared/env";
 import { applyAction } from "./shared/actions";
 import { buildDiagnostics, displayAccount, redact } from "./shared/privacy";
 import { actRpc, diagnosticsRpc, settings, stateRpc } from "./shared/rpc";
-import { isLimitMessage, pickNextAccount, resolveForAgent } from "./shared/selection";
+import { isLimitMessage, nextForAgent, openSession } from "./shared/selection";
 import { assignAgent, findAccount } from "./shared/accounts";
 import { toView } from "./shared/view";
 import { loadState, saveState } from "./server/store";
-import type { PrivacyMode, SwitchboardState } from "./shared/types";
+import type { Account, PrivacyMode, SwitchboardState } from "./shared/types";
 
 const VERSION = "0.1.0";
 const LABEL_KEY = "switchboard.account";
@@ -72,45 +72,51 @@ export default function contribute(server: PluginServerContext) {
   });
   server.handle(diagnosticsRpc, async () => ({ text: buildDiagnostics(await current(), await mode(), { pluginVersion: VERSION }) }));
 
+  /** Reads the "switchboard.account" agent label; not visible while an agent is being created. */
+  async function labelOf(ctx: PluginHookContext, agentId: string): Promise<string | null> {
+    try {
+      const snap = await ctx.paseo.agents.ref(agentId).refresh();
+      if (snap) return snap.agent.labels?.[LABEL_KEY] ?? null;
+      const listed = await ctx.paseo.agents.list({});
+      return listed.entries.find((e) => e.agent.id === agentId)?.agent.labels?.[LABEL_KEY] ?? null;
+    } catch (e) {
+      await log(`agent label not readable: ${String(e)}`);
+      return null;
+    }
+  }
+
   // Start sessions with the chosen account's isolated config directory.
   const offOpen = server.before("agent.session_open", async ({ request }, ctx) => {
     const provider = providerOfAgent(request.provider);
     if (!provider) return;
     try {
-      const s = await current();
-      // Labels are not visible while an agent is being created; they apply to later sessions.
-      let labelRef: string | null = null;
-      try {
-        const snap = await ctx.paseo.agents.ref(request.agentId).refresh();
-        labelRef = snap?.agent.labels?.[LABEL_KEY] ?? null;
-        if (!snap) {
-          const listed = await ctx.paseo.agents.list({});
-          const hit = listed.entries.find((e) => e.agent.id === request.agentId);
-          labelRef = hit?.agent.labels?.[LABEL_KEY] ?? null;
-        }
-      } catch (e) {
-        await log(`agent label not readable: ${String(e)}`);
-      }
+      const labelRef = await labelOf(ctx, request.agentId);
       // A creator may also pass SWITCHBOARD_ACCOUNT=<label> in the agent's env (usable at creation).
       const envRef = request.env[ENV_KEY] ?? null;
-      const account = resolveForAgent(s, provider, request.agentId, envRef ?? labelRef);
-      if (!account) return;
-      await log(`agent ${request.agentId} (${provider}) starts with account "${account.label}"`);
+      let account: Account | null = null;
+      // An account chosen via the env is pinned, so the limit switch knows where the agent runs.
+      await update((s) => {
+        const opened = openSession(s, provider, request.agentId, { envRef, labelRef });
+        account = opened.account;
+        return { ok: true, value: opened.state === s ? undefined : opened.state };
+      });
       const { [ENV_KEY]: _drop, ...restEnv } = request.env;
-      return { ...request, env: { ...restEnv, ...envForAccount(account) } };
+      const chosen = account as Account | null;
+      if (!chosen) return { ...request, env: restEnv };
+      await log(`agent ${request.agentId} (${provider}) starts with account "${chosen.label}"`);
+      return { ...request, env: { ...restEnv, ...envForAccount(chosen) } };
     } catch (e) {
       await log(`account selection failed, using the provider login: ${String(e)}`);
     }
   });
 
   // Automatic switch on limit. Never touches the default; skips "do not use automatically" accounts.
-  const offTurn = server.on("agent.turn_ended", async ({ agent, outcome }) => {
+  const offTurn = server.on("agent.turn_ended", async ({ agent, outcome }, ctx) => {
     if (outcome.kind !== "failed" || !isLimitMessage(outcome.error.message) || !(await autoSwitchOn())) return;
     const provider = providerOfAgent(agent.provider);
     if (!provider) return;
     const s = await current();
-    const cur = resolveForAgent(s, provider, agent.id);
-    const next = pickNextAccount(s, provider, cur?.id ?? null);
+    const next = nextForAgent(s, provider, agent.id, await labelOf(ctx, agent.id));
     if (!next) {
       await log(`limit hit on ${agent.id}; no account is allowed for the automatic switch`);
       return;

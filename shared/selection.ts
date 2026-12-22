@@ -39,6 +39,44 @@ export function resolveForAgent(
   return fromLabel ?? resolveAccount(state, provider);
 }
 
+export interface SessionRefs {
+  /** SWITCHBOARD_ACCOUNT from the agent's environment (id or label). */
+  envRef?: string | null;
+  /** "switchboard.account" agent label (id or label). */
+  labelRef?: string | null;
+}
+
+/**
+ * Account for a session that is being opened, plus the state to keep. An account chosen via
+ * SWITCHBOARD_ACCOUNT is pinned to the agent (unless it already has an assignment), so the limit
+ * switch later knows which account the agent really runs on. Labels are read again on every
+ * session and are not pinned.
+ */
+export function openSession(
+  state: SwitchboardState,
+  provider: Provider,
+  agentId: string,
+  refs: SessionRefs,
+): { account: Account | null; state: SwitchboardState } {
+  const account = resolveForAgent(state, provider, agentId, refs.envRef || refs.labelRef);
+  const pinned = state.assignments[agentId];
+  const hasPin = !!pinned && findAccount(state, pinned)?.provider === provider;
+  const fromEnv = refs.envRef ? findByRef(state, provider, refs.envRef) : undefined;
+  if (hasPin || !fromEnv || fromEnv.id !== account?.id) return { account, state };
+  return { account, state: { ...state, assignments: { ...state.assignments, [agentId]: fromEnv.id } } };
+}
+
+/** Next account for an agent whose turn hit a limit, starting from the account it really runs on. */
+export function nextForAgent(
+  state: SwitchboardState,
+  provider: Provider,
+  agentId: string,
+  labelRef?: string | null,
+): Account | null {
+  const current = resolveForAgent(state, provider, agentId, labelRef);
+  return pickNextAccount(state, provider, current?.id ?? null);
+}
+
 /** Accounts in switch order: configured order first, then the rest by creation. */
 export function autoCandidates(state: SwitchboardState, provider: Provider): Account[] {
   const all = accountsOf(state, provider);
