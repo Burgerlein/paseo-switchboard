@@ -4,6 +4,6 @@
   "description": "Use several Claude, Codex and Antigravity accounts side by side, with a default per provider and an automatic switch at limits.",
   "media": [],
   "requirements": {
-    "paseo": ">=0.13.2"
+    "paseo": ">=0.22.0"
   }
 }
