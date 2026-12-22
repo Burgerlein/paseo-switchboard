@@ -15,7 +15,7 @@ async function readJson(path: string): Promise<SwitchboardState | null> {
   try {
     const parsed: unknown = JSON.parse(await readFile(path, "utf8"));
     if (!isState(parsed)) return null;
-    return { ...parsed, assignments: parsed.assignments ?? {} };
+    return { ...parsed, assignments: parsed.assignments ?? {}, allowed: parsed.allowed ?? {} };
   } catch {
     return null;
   }

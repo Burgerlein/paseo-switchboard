@@ -44,6 +44,22 @@ export interface SessionRefs {
   envRef?: string | null;
   /** "switchboard.account" agent label (id or label). */
   labelRef?: string | null;
+  /** SWITCHBOARD_ALLOWED from the agent's environment: comma-separated labels or ids. */
+  allowedRef?: string | null;
+}
+
+/**
+ * Account ids named in SWITCHBOARD_ALLOWED for this provider, in the given order. Unknown labels
+ * are dropped. `null` when the variable is not set (no limit); `[]` when nothing listed is known.
+ */
+export function parseAllowed(state: SwitchboardState, provider: Provider, raw: string | null | undefined): string[] | null {
+  if (!raw || !raw.trim()) return null;
+  const ids: string[] = [];
+  for (const ref of raw.split(",")) {
+    const a = ref.trim() ? findByRef(state, provider, ref) : undefined;
+    if (a && !ids.includes(a.id)) ids.push(a.id);
+  }
+  return ids;
 }
 
 /**
@@ -59,11 +75,22 @@ export function openSession(
   refs: SessionRefs,
 ): { account: Account | null; state: SwitchboardState } {
   const account = resolveForAgent(state, provider, agentId, refs.envRef || refs.labelRef);
+  let next = state;
+  const allowed = parseAllowed(state, provider, refs.allowedRef);
+  if (allowed && !sameList(state.allowed[agentId], allowed)) {
+    next = { ...next, allowed: { ...next.allowed, [agentId]: allowed } };
+  }
   const pinned = state.assignments[agentId];
   const hasPin = !!pinned && findAccount(state, pinned)?.provider === provider;
   const fromEnv = refs.envRef ? findByRef(state, provider, refs.envRef) : undefined;
-  if (hasPin || !fromEnv || fromEnv.id !== account?.id) return { account, state };
-  return { account, state: { ...state, assignments: { ...state.assignments, [agentId]: fromEnv.id } } };
+  if (!hasPin && fromEnv && fromEnv.id === account?.id) {
+    next = { ...next, assignments: { ...next.assignments, [agentId]: fromEnv.id } };
+  }
+  return { account, state: next };
+}
+
+function sameList(a: readonly string[] | undefined, b: readonly string[]): boolean {
+  return !!a && a.length === b.length && a.every((x, i) => x === b[i]);
 }
 
 /** Next account for an agent whose turn hit a limit, starting from the account it really runs on. */
@@ -74,7 +101,7 @@ export function nextForAgent(
   labelRef?: string | null,
 ): Account | null {
   const current = resolveForAgent(state, provider, agentId, labelRef);
-  return pickNextAccount(state, provider, current?.id ?? null);
+  return pickNextAccount(state, provider, current?.id ?? null, [], state.allowed[agentId]);
 }
 
 /** Accounts in switch order: configured order first, then the rest by creation. */
@@ -89,16 +116,18 @@ export function autoCandidates(state: SwitchboardState, provider: Provider): Acc
 
 /**
  * Next account after a limit was hit. Never returns the current or an exhausted account and
- * never an account flagged "do not use automatically". Does not change the default.
+ * never an account flagged "do not use automatically". With `allowedIds` (SWITCHBOARD_ALLOWED),
+ * only those accounts qualify. Does not change the default.
  */
 export function pickNextAccount(
   state: SwitchboardState,
   provider: Provider,
   currentId: string | null,
   exhaustedIds: readonly string[] = [],
+  allowedIds?: readonly string[],
 ): Account | null {
   const skip = new Set([...exhaustedIds, ...(currentId ? [currentId] : [])]);
-  return autoCandidates(state, provider).find((a) => !skip.has(a.id)) ?? null;
+  return autoCandidates(state, provider).find((a) => !skip.has(a.id) && (!allowedIds || allowedIds.includes(a.id))) ?? null;
 }
 
 const LIMIT_PATTERNS: RegExp[] = [

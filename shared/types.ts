@@ -33,6 +33,8 @@ export interface SwitchboardState {
   autoOrder: Partial<Record<Provider, string[]>>;
   /** Explicit account per agent id (set by the user or by the automatic switch). */
   assignments: Record<string, string>;
+  /** Accounts an agent's automatic switch may use (SWITCHBOARD_ALLOWED), per agent id. */
+  allowed: Record<string, string[]>;
 }
 
 export type Result<T> = { ok: true; value: T } | { ok: false; error: string };

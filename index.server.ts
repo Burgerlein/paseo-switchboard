@@ -14,6 +14,7 @@ import type { Account, PrivacyMode, SwitchboardState } from "./shared/types";
 const VERSION = "0.1.0";
 const LABEL_KEY = "switchboard.account";
 const ENV_KEY = "SWITCHBOARD_ACCOUNT";
+const ALLOWED_KEY = "SWITCHBOARD_ALLOWED";
 
 export default function contribute(server: PluginServerContext) {
   const home = process.env.PASEO_HOME ?? join(homedir(), ".paseo");
@@ -93,14 +94,16 @@ export default function contribute(server: PluginServerContext) {
       const labelRef = await labelOf(ctx, request.agentId);
       // A creator may also pass SWITCHBOARD_ACCOUNT=<label> in the agent's env (usable at creation).
       const envRef = request.env[ENV_KEY] ?? null;
+      // SWITCHBOARD_ALLOWED=<label,label> limits this agent's automatic switch.
+      const allowedRef = request.env[ALLOWED_KEY] ?? null;
       let account: Account | null = null;
       // An account chosen via the env is pinned, so the limit switch knows where the agent runs.
       await update((s) => {
-        const opened = openSession(s, provider, request.agentId, { envRef, labelRef });
+        const opened = openSession(s, provider, request.agentId, { envRef, labelRef, allowedRef });
         account = opened.account;
         return { ok: true, value: opened.state === s ? undefined : opened.state };
       });
-      const { [ENV_KEY]: _drop, ...restEnv } = request.env;
+      const { [ENV_KEY]: _drop, [ALLOWED_KEY]: _dropAllowed, ...restEnv } = request.env;
       const chosen = account as Account | null;
       if (!chosen) return { ...request, env: restEnv };
       await log(`agent ${request.agentId} (${provider}) starts with account "${chosen.label}"`);

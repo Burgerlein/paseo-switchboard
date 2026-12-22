@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { addAccount, assignAgent, emptyState, setDefault, setExcludeFromAuto } from "../shared/accounts";
-import { nextForAgent, openSession } from "../shared/selection";
+import { addAccount, assignAgent, emptyState, removeAccount, setAutoOrder, setDefault, setExcludeFromAuto } from "../shared/accounts";
+import { nextForAgent, openSession, parseAllowed } from "../shared/selection";
 import type { SwitchboardState } from "../shared/types";
 
 const now = "2026-01-01T00:00:00Z";
@@ -46,5 +46,48 @@ describe("account chosen via SWITCHBOARD_ACCOUNT", () => {
     expect(opened.state.assignments).toEqual({});
     // The limit switch reads the label again and starts from b.
     expect(nextForAgent(opened.state, "claude", "agent-1", "b")?.label).toBe("a");
+  });
+});
+
+describe("SWITCHBOARD_ALLOWED", () => {
+  it("parses labels and ids per provider; unknown labels are dropped", () => {
+    const s = abc();
+    expect(parseAllowed(s, "claude", " c , A,nope")).toEqual(["claude-c", "claude-a"]);
+    expect(parseAllowed(s, "claude", "nope")).toEqual([]);
+    expect(parseAllowed(s, "claude", "")).toBeNull();
+    expect(parseAllowed(s, "claude", undefined)).toBeNull();
+  });
+
+  it("is remembered per agent on session open", () => {
+    const opened = openSession(abc(), "claude", "agent-1", { allowedRef: "b,c" });
+    expect(opened.state.allowed["agent-1"]).toEqual(["claude-b", "claude-c"]);
+  });
+
+  it("limits the automatic switch to the listed accounts, in switch order", () => {
+    let s = must(setAutoOrder(abc(), "claude", ["claude-c", "claude-b", "claude-a"]));
+    s = openSession(s, "claude", "agent-1", { allowedRef: "a,b" }).state;
+    // On default a; c comes first in the order but is not allowed.
+    expect(nextForAgent(s, "claude", "agent-1")?.label).toBe("b");
+  });
+
+  it("still honours 'do not use automatically'", () => {
+    let s = must(setExcludeFromAuto(abc(), "claude-b", true));
+    s = openSession(s, "claude", "agent-1", { allowedRef: "a,b" }).state;
+    expect(nextForAgent(s, "claude", "agent-1")).toBeNull();
+  });
+
+  it("does nothing when no listed label is known", () => {
+    const s = openSession(abc(), "claude", "agent-1", { allowedRef: "nope" }).state;
+    expect(nextForAgent(s, "claude", "agent-1")).toBeNull();
+  });
+
+  it("leaves other agents unchanged", () => {
+    const s = openSession(abc(), "claude", "agent-1", { allowedRef: "a" }).state;
+    expect(nextForAgent(s, "claude", "agent-2")?.label).toBe("b");
+  });
+
+  it("is cleaned up when an account is removed", () => {
+    const s = openSession(abc(), "claude", "agent-1", { allowedRef: "a,b" }).state;
+    expect(must(removeAccount(s, "claude-b")).allowed["agent-1"]).toEqual(["claude-a"]);
   });
 });

@@ -2,7 +2,7 @@ import type { Account, Identity, Provider, Result, SwitchboardState } from "./ty
 import { PROVIDERS } from "./types";
 
 export function emptyState(): SwitchboardState {
-  return { version: 1, accounts: [], defaults: {}, autoOrder: {}, assignments: {} };
+  return { version: 1, accounts: [], defaults: {}, autoOrder: {}, assignments: {}, allowed: {} };
 }
 
 const ok = <T>(value: T): Result<T> => ({ ok: true, value });
@@ -96,7 +96,8 @@ export function removeAccount(state: SwitchboardState, id: string): Result<Switc
     if (list) autoOrder[p] = list.filter((x) => x !== id);
   }
   const assignments = Object.fromEntries(Object.entries(state.assignments).filter(([, v]) => v !== id));
-  return ok({ ...state, accounts: state.accounts.filter((a) => a.id !== id), defaults, autoOrder, assignments });
+  const allowed = Object.fromEntries(Object.entries(state.allowed).map(([agent, ids]) => [agent, ids.filter((x) => x !== id)]));
+  return ok({ ...state, accounts: state.accounts.filter((a) => a.id !== id), defaults, autoOrder, assignments, allowed });
 }
 
 /** Only an explicit user action calls this; nothing else ever changes the default. */
