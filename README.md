@@ -12,7 +12,8 @@ An account switcher for [Paseo](https://paseo.sh) agents. Use several accounts p
 - **Automatic switch at a limit** ("5-hour limit reached" and similar), in an order you choose.
 - **Keep accounts out of the automatic switch.** Per account: *Do not use automatically* (never chosen by the switch, only when you pick it yourself) and *Lock as default* (can never become the default by accident). Example: a work account and a private one, and a limit must not silently move you to the work account.
 - **Privacy switch.** Addresses are hidden by default. See [Privacy](#privacy).
-- *Not yet:* per-account usage display (planned).
+- **Usage per account (Claude).** Bars for the 5-hour and weekly limits with reset times, read one account at a time every 10 minutes by default (5–60). On rate limits or errors the last value stays and reads slow down. Codex and Antigravity: not yet.
+- **Sign in from the settings.** *Sign in* opens a terminal with the account's own login folder (or copies the command).
 
 ## Install
 
@@ -102,7 +103,8 @@ The setting applies to the screen, the log, error messages and the **Copy diagno
 
 - State is a JSON file at `<paseo home>/switchboard/state.json` (mode 0600), written atomically with up to five rotating backups. It holds labels, directories, flags and, if you entered them, addresses. **No tokens or passwords.**
 - Provider logins stay in each account's own directory, managed by the provider CLI.
-- The plugin does not read credentials, does not make network requests, and does not change your global `~/.claude` or `~/.codex`.
+- **Usage reads (Claude, on by default):** to show live usage, the plugin reads the account's Claude login token (macOS keychain entry of that account's folder, or its `.credentials.json`) and sends it only to Anthropic's usage endpoint (`api.anthropic.com/api/oauth/usage`). The token stays in memory for that one request; it is never stored, logged, refreshed or written back. Turn *Read usage live* off to stop this; the plugin then only shows Claude Code's own cached value from the account's `.claude.json`.
+- Otherwise the plugin makes no network requests and does not change your global `~/.claude` or `~/.codex`.
 - It sets environment variables for new sessions (`CLAUDE_CONFIG_DIR`, `CODEX_HOME`, ...) and writes `accounts.public.json` (labels and switches only, see [Integration for other tools](#integration-for-other-tools)).
 
 ## Known limits
@@ -112,7 +114,7 @@ The setting applies to the screen, the log, error messages and the **Copy diagno
 - **Account at creation:** the plugin cannot read agent labels while an agent is created; use `SWITCHBOARD_ACCOUNT` or the default.
 - **Switching a running session** is not possible; changes apply when a session starts again.
 - **Limit detection** relies on message text and may miss new wordings.
-- **Usage display** is not implemented in 0.1.0.
+- **Usage** is shown for Claude only. A login token that expired while the account was idle is not refreshed by the plugin; the screen then shows Claude Code's last cached value until the account is used or signed in again.
 
 ## Verified vs. not verified
 

@@ -1,10 +1,15 @@
 import type { PluginHookContext, PluginServerContext } from "@getpaseo/plugin/server";
+import { mkdir } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { envForAccount, providerOfAgent } from "./shared/env";
 import { applyAction } from "./shared/actions";
 import { buildDiagnostics, displayAccount, redact } from "./shared/privacy";
-import { actRpc, diagnosticsRpc, settings, stateRpc } from "./shared/rpc";
+import { actRpc, diagnosticsRpc, settings, signInRpc, stateRpc, usageRefreshRpc, usageRpc } from "./shared/rpc";
+import { applyOutcome, emptyReading, isDue, manualAllowed, type UsageReading } from "./shared/usage";
+import { signInCommand } from "./shared/signin";
+import { fetchClaudeUsage, readClaudeCache } from "./server/claude";
+import { loadUsage, saveUsage } from "./server/usageStore";
 import { isLimitMessage, nextForAgent, openSession } from "./shared/selection";
 import { assignAgent, findAccount } from "./shared/accounts";
 import { toView } from "./shared/view";
@@ -81,6 +86,82 @@ export default function contribute(server: PluginServerContext) {
       view: toView(await current(), m, recovered),
     };
   });
+  // ---- Usage ---------------------------------------------------------------------------------
+  // Live reads go one account at a time, at most every `usageInterval` minutes per account, with
+  // back-off on failures and the provider's Retry-After respected. A failed read keeps the last
+  // numbers, so the screen never blanks out or waits on a slow request.
+  let readings: Record<string, UsageReading> | null = null;
+  let polling = false;
+  async function usagePrefs(): Promise<{ live: boolean; interval: number }> {
+    const p = await prefs.read();
+    return p.status === "ready" ? { live: p.values.usageLive, interval: Number(p.values.usageInterval) } : { live: true, interval: 10 };
+  }
+  async function allReadings(): Promise<Record<string, UsageReading>> {
+    if (!readings) readings = await loadUsage(dir);
+    return readings;
+  }
+  async function readOne(id: string, configDir: string, live: boolean): Promise<void> {
+    const all = await allReadings();
+    const prev = all[id] ?? emptyReading();
+    const now = Date.now();
+    const outcome = live ? await fetchClaudeUsage(configDir, now) : ({ kind: "failed", message: "live reading is off" } as const);
+    const cache = outcome.kind === "ok" ? null : await readClaudeCache(configDir);
+    let next = applyOutcome(prev, outcome, now, cache);
+    if (!live) next = { ...next, failures: 0, note: next.source ? "Live reading is off; showing Claude Code's last value." : "Live reading is off and there is no cached value yet." };
+    all[id] = next;
+    if (outcome.kind !== "ok") await log(`usage for "${findAccount(await current(), id)?.label ?? id}": ${outcome.kind}`);
+  }
+  function usageView(s: SwitchboardState, all: Record<string, UsageReading>) {
+    const out: Record<string, UsageReading> = {};
+    for (const a of s.accounts) {
+      out[a.id] = a.provider === "claude" ? (all[a.id] ?? emptyReading()) : { ...emptyReading(), note: "Usage is not available for this provider yet." };
+    }
+    return { readings: out };
+  }
+  async function poll(force?: { id?: string }): Promise<string | null> {
+    if (polling) return force ? "A usage read is already running." : null;
+    polling = true;
+    let message: string | null = null;
+    try {
+      const { live, interval } = await usagePrefs();
+      const s = await current();
+      const all = await allReadings();
+      let changed = false;
+      for (const a of s.accounts) {
+        if (a.provider !== "claude") continue;
+        if (force?.id && force.id !== a.id) continue;
+        const r = all[a.id] ?? emptyReading();
+        const now = Date.now();
+        if (force ? !manualAllowed(r, now) : !isDue(r, now, interval)) {
+          if (force?.id) message = "Refreshed less than a minute ago, or the provider asked to wait.";
+          continue;
+        }
+        await readOne(a.id, a.configDir, live);
+        changed = true;
+      }
+      if (changed) await saveUsage(dir, all);
+    } catch (e) {
+      await log(`usage read failed: ${String(e)}`);
+    } finally {
+      polling = false;
+    }
+    return message;
+  }
+  const usageTimer = setInterval(() => void poll(), 60_000);
+  const usageKickoff = setTimeout(() => void poll(), 5_000);
+
+  server.handle(usageRpc, async () => usageView(await current(), await allReadings()));
+  server.handle(usageRefreshRpc, async ({ id }) => {
+    const message = await poll({ id });
+    return { ...usageView(await current(), await allReadings()), message };
+  });
+  server.handle(signInRpc, async ({ id }) => {
+    const acc = findAccount(await current(), id);
+    if (!acc) return { ok: false, error: "Account not found.", command: "", args: [], shell: "" };
+    await mkdir(acc.configDir, { recursive: true, mode: 0o700 });
+    return { ok: true, ...signInCommand(acc) };
+  });
+
   server.handle(diagnosticsRpc, async () => ({ text: buildDiagnostics(await current(), await mode(), { pluginVersion: VERSION }) }));
 
   /** Reads the "switchboard.account" agent label; not visible while an agent is being created. */
@@ -143,5 +224,7 @@ export default function contribute(server: PluginServerContext) {
   return () => {
     offOpen();
     offTurn();
+    clearInterval(usageTimer);
+    clearTimeout(usageKickoff);
   };
 }

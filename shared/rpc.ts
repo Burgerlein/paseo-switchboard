@@ -11,6 +11,10 @@ export const settings = defineSettings({
   schema: z.object({
     privacy: z.enum(["hide", "mask", "full"]).default("hide"),
     autoSwitch: z.boolean().default(true),
+    /** Read usage live from the provider (Claude). Off: only Claude Code's own cached values. */
+    usageLive: z.boolean().default(true),
+    /** Minutes between automatic usage reads per account. */
+    usageInterval: z.enum(["5", "10", "15", "30", "60"]).default("10"),
   }),
 });
 
@@ -51,4 +55,29 @@ export const actRpc = defineRpc({
   input: actionSchema,
   output: z.object({ ok: z.boolean(), error: z.string().optional(), view: viewSchema }),
 });
+const usageWindow = z.object({ id: z.string(), label: z.string(), usedPct: z.number(), resetsAt: z.string().nullable() });
+export const usageReadingSchema = z.object({
+  windows: z.array(usageWindow),
+  measuredAt: z.string().nullable(),
+  source: z.enum(["live", "cache"]).nullable(),
+  note: z.string().nullable(),
+  retryAt: z.string().nullable(),
+  attemptedAt: z.string().nullable(),
+  failures: z.number(),
+});
+export const usageViewSchema = z.object({ readings: z.record(z.string(), usageReadingSchema) });
+export type UsageView = z.infer<typeof usageViewSchema>;
+export const usageRpc = defineRpc({ name: "switchboard.usage", input: z.object({}), output: usageViewSchema });
+export const usageRefreshRpc = defineRpc({
+  name: "switchboard.usage-refresh",
+  input: z.object({ id: z.string().optional() }),
+  output: usageViewSchema.extend({ message: z.string().nullable() }),
+});
+/** Command that opens the provider CLI with an account's isolated directory, to sign in. */
+export const signInRpc = defineRpc({
+  name: "switchboard.sign-in",
+  input: z.object({ id: z.string() }),
+  output: z.object({ ok: z.boolean(), error: z.string().optional(), command: z.string(), args: z.array(z.string()), shell: z.string() }),
+});
+
 export const diagnosticsRpc = defineRpc({ name: "switchboard.diagnostics", input: z.object({}), output: z.object({ text: z.string() }) });

@@ -1,0 +1,28 @@
+import type { UsageReading } from "./usage";
+
+export type Tone = "ok" | "warning" | "danger";
+
+export function toneOf(usedPct: number): Tone {
+  return usedPct >= 90 ? "danger" : usedPct >= 70 ? "warning" : "ok";
+}
+
+function span(ms: number): string {
+  const m = Math.max(0, Math.round(ms / 60_000));
+  if (m < 60) return `${m} min`;
+  const h = Math.floor(m / 60);
+  if (h < 48) return `${h} h ${m % 60} min`;
+  return `${Math.floor(h / 24)} d ${h % 24} h`;
+}
+
+export function resetText(resetsAt: string, now: number): string {
+  const t = Date.parse(resetsAt);
+  return t <= now ? "reset due" : `resets in ${span(t - now)}`;
+}
+
+/** One line about freshness and source, plus an optional hint when something needs attention. */
+export function describeReading(r: UsageReading, now: number): { status: string; hint: string | null } {
+  if (!r.windows.length) return { status: r.note ?? "No usage yet. It appears after the first read.", hint: null };
+  const age = r.measuredAt ? `${span(now - Date.parse(r.measuredAt))} ago` : "at an unknown time";
+  const from = r.source === "cache" ? "Claude Code's last value" : "live";
+  return { status: `Updated ${age} (${from}).`, hint: r.note };
+}

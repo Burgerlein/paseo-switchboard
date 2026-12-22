@@ -12,7 +12,8 @@ Ein Konto-Umschalter für [Paseo](https://paseo.sh)-Agenten. Mehrere Konten je A
 - **Automatischer Wechsel bei Limit** („5-hour limit reached“ u. ä.), in einer Reihenfolge, die du festlegst.
 - **Konten aus dem Auto-Wechsel nehmen.** Je Konto: *Nicht automatisch verwenden* (wird nie vom Wechsel gewählt, nur wenn du es ausdrücklich wählst) und *Als Standard sperren* (kann nie versehentlich Standard werden). Beispiel: Firmenkonto und privates Konto; ein Limit darf nicht still aufs Firmenkonto springen.
 - **Privatsphäre-Schalter.** Adressen sind standardmäßig verborgen, siehe [Datenschutz](#datenschutz).
-- *Noch nicht:* Auslastungsanzeige je Konto (geplant).
+- **Verbrauch je Konto (Claude).** Balken für das 5-Stunden- und das Wochenlimit mit Reset-Zeit, gelesen ein Konto nach dem anderen, standardmäßig alle 10 Minuten (5–60). Bei Rate-Limits oder Fehlern bleibt der letzte Wert stehen und es wird seltener gefragt. Codex und Antigravity: noch nicht.
+- **Anmelden aus den Einstellungen.** *Sign in* öffnet ein Terminal mit dem Login-Ordner des Kontos (oder kopiert den Befehl).
 
 ## Installation
 
@@ -102,7 +103,8 @@ Die Einstellung gilt für Oberfläche, Protokoll, Fehlermeldungen und den Knopf 
 
 - Der Zustand ist eine JSON-Datei unter `<Paseo-Home>/switchboard/state.json` (Modus 0600), atomar geschrieben, mit bis zu fünf rotierenden Sicherungen. Sie enthält Labels, Verzeichnisse, Schalter und, falls eingegeben, Adressen. **Keine Tokens oder Passwörter.**
 - Anmeldungen bleiben im eigenen Verzeichnis je Konto, verwaltet von der Anbieter-CLI.
-- Das Plugin liest keine Zugangsdaten, macht keine Netzwerkanfragen und ändert dein globales `~/.claude` oder `~/.codex` nicht.
+- **Verbrauchsabfrage (Claude, standardmäßig an):** Für den Live-Verbrauch liest das Plugin den Claude-Login-Token des Kontos (Schlüsselbund-Eintrag des Kontoordners unter macOS oder dessen `.credentials.json`) und schickt ihn nur an Anthropics Usage-Endpunkt (`api.anthropic.com/api/oauth/usage`). Der Token bleibt nur für diese eine Anfrage im Speicher; er wird nie gespeichert, protokolliert, erneuert oder zurückgeschrieben. Mit *Read usage live* aus zeigt das Plugin nur den von Claude Code selbst zwischengespeicherten Wert aus der `.claude.json` des Kontos.
+- Sonst macht das Plugin keine Netzwerkanfragen und ändert dein globales `~/.claude` oder `~/.codex` nicht.
 - Es setzt Umgebungsvariablen für neue Sitzungen (`CLAUDE_CONFIG_DIR`, `CODEX_HOME`, ...) und schreibt `accounts.public.json` (nur Labels und Schalter, siehe [Integration für andere Werkzeuge](#integration-für-andere-werkzeuge)).
 
 ## Bekannte Grenzen
@@ -112,7 +114,7 @@ Die Einstellung gilt für Oberfläche, Protokoll, Fehlermeldungen und den Knopf 
 - **Konto beim Erstellen:** Agenten-Labels sind beim Erstellen nicht lesbar; nutze `SWITCHBOARD_ACCOUNT` oder den Standard.
 - **Laufende Sitzungen** lassen sich nicht umstellen; Änderungen gelten beim nächsten Sitzungsstart.
 - **Limit-Erkennung** beruht auf dem Meldungstext und kann neue Formulierungen verpassen.
-- **Auslastungsanzeige** gibt es in 0.1.0 noch nicht.
+- **Verbrauch** gibt es nur für Claude. Ist der Token eines ungenutzten Kontos abgelaufen, erneuert das Plugin ihn nicht; dann steht der letzte Wert von Claude Code da, bis das Konto benutzt oder neu angemeldet wird.
 
 ## Geprüft und nicht geprüft
 
