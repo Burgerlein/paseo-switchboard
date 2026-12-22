@@ -57,6 +57,35 @@ When a turn fails with a limit message, the agent is assigned the next account i
 
 Order is set with *Move up* per account. Accounts not in the order follow in the order they were added. The whole feature can be turned off in the same screen.
 
+## Integration for other tools
+
+Orchestrators and runners can use Switchboard without its screen. The contract is also described in the agent-stack repository (`contracts/accounts.md`).
+
+**Environment of a new agent** (read in the `agent.session_open` hook, removed before the provider starts):
+
+| Variable | Effect |
+| --- | --- |
+| `SWITCHBOARD_ACCOUNT=<label>` | The agent starts on this account (label or id, case-insensitive). The choice is remembered for the agent, so the automatic switch knows where it runs. An assignment that already exists (from `/account` or an earlier switch) wins on later sessions. Unknown labels fall back to the default. |
+| `SWITCHBOARD_ALLOWED=<label,label>` | The automatic switch of this agent may only use these accounts, in the configured switch order. "Do not use automatically" still applies. Unknown labels are ignored; if none is known or none is left, the agent is not switched. Without the variable, all allowed accounts qualify. |
+
+Example: `paseo run --env SWITCHBOARD_ACCOUNT=work --env SWITCHBOARD_ALLOWED=work,spare ...`
+
+**Read file.** On every change Switchboard writes `<Paseo home>/switchboard/accounts.public.json` atomically:
+
+```json
+{
+  "schema": 1,
+  "accounts": [
+    { "provider": "claude", "label": "work", "isDefault": true, "excludeFromAuto": false, "lockedAsDefault": false }
+  ],
+  "assignments": { "<agent id>": "work" }
+}
+```
+
+It never holds addresses, organisations, directories or account ids. `assignments` lists agents pinned to an account (by `/account`, `SWITCHBOARD_ACCOUNT` or the automatic switch); other agents use the default. Labels are unique per provider, not across providers. `schema` changes only on incompatible changes.
+
+**At a limit:** when a turn ends with a limit message, the agent is pinned to the next account in the switch order, skipping its current account, "Do not use automatically" accounts and accounts outside `SWITCHBOARD_ALLOWED`. The new account applies from the agent's next session; the running process is not restarted. The default never changes. `accounts.public.json` shows the new assignment right away.
+
 ## Privacy
 
 Account addresses, organizations and ids are sensitive, especially in screenshots and shared bug reports. In **Settings → Accounts → Privacy** each user chooses:
@@ -74,7 +103,7 @@ The setting applies to the screen, the log, error messages and the **Copy diagno
 - State is a JSON file at `<paseo home>/switchboard/state.json` (mode 0600), written atomically with up to five rotating backups. It holds labels, directories, flags and, if you entered them, addresses. **No tokens or passwords.**
 - Provider logins stay in each account's own directory, managed by the provider CLI.
 - The plugin does not read credentials, does not make network requests, and does not change your global `~/.claude` or `~/.codex`.
-- It sets environment variables for new sessions (`CLAUDE_CONFIG_DIR`, `CODEX_HOME`, ...) and nothing else.
+- It sets environment variables for new sessions (`CLAUDE_CONFIG_DIR`, `CODEX_HOME`, ...) and writes `accounts.public.json` (labels and switches only, see [Integration for other tools](#integration-for-other-tools)).
 
 ## Known limits
 

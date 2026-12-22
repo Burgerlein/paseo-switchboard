@@ -57,6 +57,35 @@ Endet ein Zug mit einer Limit-Meldung, bekommt der Agent das nächste Konto der 
 
 Die Reihenfolge stellst du mit *Move up* ein; Konten ohne Platz folgen in der Reihenfolge des Anlegens. Die Funktion lässt sich im selben Bildschirm abschalten.
 
+## Integration für andere Werkzeuge
+
+Orchestrierer und Runner können Switchboard ohne Oberfläche nutzen. Der Vertrag ist auch im Repository agent-stack beschrieben (`contracts/accounts.md`).
+
+**Umgebung eines neuen Agenten** (gelesen im Hook `agent.session_open`, vor dem Start des Anbieters entfernt):
+
+| Variable | Wirkung |
+| --- | --- |
+| `SWITCHBOARD_ACCOUNT=<label>` | Der Agent startet auf diesem Konto (Label oder ID, ohne Groß-/Kleinschreibung). Die Wahl wird für den Agenten gemerkt, damit der Auto-Wechsel weiß, wo er läuft. Eine schon bestehende Zuweisung (per `/account` oder durch einen früheren Wechsel) gewinnt bei späteren Sitzungen. Unbekannte Labels fallen auf den Standard zurück. |
+| `SWITCHBOARD_ALLOWED=<label,label>` | Der Auto-Wechsel dieses Agenten darf nur diese Konten nutzen, in der eingestellten Reihenfolge. *Nicht automatisch verwenden* gilt weiterhin. Unbekannte Labels werden ignoriert; ist keines bekannt oder keines übrig, wird nicht gewechselt. Ohne die Variable kommen alle erlaubten Konten in Frage. |
+
+Beispiel: `paseo run --env SWITCHBOARD_ACCOUNT=work --env SWITCHBOARD_ALLOWED=work,spare ...`
+
+**Lesedatei.** Bei jeder Änderung schreibt Switchboard `<Paseo-Home>/switchboard/accounts.public.json` atomar:
+
+```json
+{
+  "schema": 1,
+  "accounts": [
+    { "provider": "claude", "label": "work", "isDefault": true, "excludeFromAuto": false, "lockedAsDefault": false }
+  ],
+  "assignments": { "<agent id>": "work" }
+}
+```
+
+Sie enthält nie Adressen, Organisationen, Verzeichnisse oder Konto-IDs. `assignments` listet Agenten mit fester Zuweisung (per `/account`, `SWITCHBOARD_ACCOUNT` oder Auto-Wechsel); alle anderen nutzen den Standard. Labels sind je Anbieter eindeutig, nicht anbieterübergreifend. `schema` ändert sich nur bei inkompatiblen Änderungen.
+
+**Am Limit:** Endet ein Zug mit einer Limit-Meldung, wird der Agent dem nächsten Konto der Reihenfolge zugewiesen. Übersprungen werden sein aktuelles Konto, Konten mit *Nicht automatisch verwenden* und Konten außerhalb von `SWITCHBOARD_ALLOWED`. Das neue Konto gilt ab der nächsten Sitzung des Agenten; der laufende Prozess wird nicht neu gestartet. Der Standard ändert sich nie. `accounts.public.json` zeigt die neue Zuweisung sofort.
+
 ## Datenschutz
 
 Adressen, Organisationen und Kennungen sind sensibel, besonders auf Bildschirmfotos und in geteilten Fehlerberichten. Unter **Settings → Accounts → Privacy** wählt jede Nutzerin und jeder Nutzer selbst:
@@ -74,7 +103,7 @@ Die Einstellung gilt für Oberfläche, Protokoll, Fehlermeldungen und den Knopf 
 - Der Zustand ist eine JSON-Datei unter `<Paseo-Home>/switchboard/state.json` (Modus 0600), atomar geschrieben, mit bis zu fünf rotierenden Sicherungen. Sie enthält Labels, Verzeichnisse, Schalter und, falls eingegeben, Adressen. **Keine Tokens oder Passwörter.**
 - Anmeldungen bleiben im eigenen Verzeichnis je Konto, verwaltet von der Anbieter-CLI.
 - Das Plugin liest keine Zugangsdaten, macht keine Netzwerkanfragen und ändert dein globales `~/.claude` oder `~/.codex` nicht.
-- Es setzt nur Umgebungsvariablen für neue Sitzungen (`CLAUDE_CONFIG_DIR`, `CODEX_HOME`, ...).
+- Es setzt Umgebungsvariablen für neue Sitzungen (`CLAUDE_CONFIG_DIR`, `CODEX_HOME`, ...) und schreibt `accounts.public.json` (nur Labels und Schalter, siehe [Integration für andere Werkzeuge](#integration-für-andere-werkzeuge)).
 
 ## Bekannte Grenzen
 

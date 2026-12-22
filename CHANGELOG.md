@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.0 (unreleased)
+
+- Fix: the automatic switch now starts from the account an agent was given via `SWITCHBOARD_ACCOUNT` (or its agent label), not from the default.
+- `SWITCHBOARD_ALLOWED=<label,label>` limits an agent's automatic switch to the listed accounts.
+- `accounts.public.json`: read file for other tools with labels, switches and assignments only.
+- README: "Integration for other tools".
+
 ## 0.1.0
 
 First release.
