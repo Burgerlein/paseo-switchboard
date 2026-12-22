@@ -118,6 +118,8 @@ The setting applies to the screen, the log, error messages and the **Copy diagno
 
 Tested with made-up accounts only: all account, default, lock, exclusion, order and switch rules (unit tests); state file recovery; privacy output; plugin loading, RPC, state file and environment injection in an isolated Paseo daemon. Not tested with real logins: actual login separation per provider, real limit messages, Antigravity.
 
+**`paseo run --env` (0.2.0, Paseo 0.13.2, separate Paseo home and daemon, made-up accounts `work` and `personal`, default `personal`):** `paseo run --provider claude --env SWITCHBOARD_ACCOUNT=work --env SWITCHBOARD_ALLOWED=work,personal ...` **does** arrive in the `agent.session_open` hook under `request.env` on creation. The plugin logged the start on `work`, pinned the agent to `work`, stored the allowed list, and `accounts.public.json` showed the assignment. The spawned Claude process had `CLAUDE_CONFIG_DIR` and `CLAUDE_SECURESTORAGE_CONFIG_DIR` set to the `work` directory and no `SWITCHBOARD_*` variables; it reported "Not logged in", as expected for an empty account directory. Not checked there: a real limit and the switch that follows, a resumed session, Codex and Antigravity. If `paseo run` is called from inside a Paseo agent, unset the caller's `PASEO_*` variables first, or it tries to use the caller's workspace.
+
 ## Troubleshooting
 
 - `paseo plugin logs paseo-switchboard` shows the plugin log (already redacted).

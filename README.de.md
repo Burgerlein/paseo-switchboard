@@ -118,6 +118,8 @@ Die Einstellung gilt für Oberfläche, Protokoll, Fehlermeldungen und den Knopf 
 
 Nur mit erfundenen Konten getestet: alle Regeln zu Konten, Standard, Sperre, Ausnahmen, Reihenfolge und Wechsel (Unit-Tests); Wiederherstellung der Zustandsdatei; Datenschutz-Ausgaben; Laden des Plugins, RPC, Zustandsdatei und Umgebungsvariablen in einem getrennten Paseo-Daemon. Nicht mit echten Anmeldungen getestet: tatsächliche Trennung je Anbieter, echte Limit-Meldungen, Antigravity.
 
+**`paseo run --env` (0.2.0, Paseo 0.13.2, getrenntes Paseo-Home mit eigenem Daemon, erfundene Konten `work` und `personal`, Standard `personal`):** `paseo run --provider claude --env SWITCHBOARD_ACCOUNT=work --env SWITCHBOARD_ALLOWED=work,personal ...` **kommt** beim Erstellen im Hook `agent.session_open` unter `request.env` an. Das Plugin protokollierte den Start auf `work`, wies den Agenten fest `work` zu, speicherte die erlaubte Liste, und `accounts.public.json` zeigte die Zuweisung. Der gestartete Claude-Prozess hatte `CLAUDE_CONFIG_DIR` und `CLAUDE_SECURESTORAGE_CONFIG_DIR` auf das Verzeichnis von `work` gesetzt und keine `SWITCHBOARD_*`-Variablen; er meldete „Not logged in“, wie bei einem leeren Kontoverzeichnis erwartet. Dort nicht geprüft: ein echtes Limit mit anschließendem Wechsel, eine wieder geöffnete Sitzung, Codex und Antigravity. Wird `paseo run` aus einem Paseo-Agenten heraus aufgerufen, vorher dessen `PASEO_*`-Variablen entfernen, sonst versucht es, den Workspace des Aufrufers zu nutzen.
+
 ## Fehlersuche
 
 - `paseo plugin logs paseo-switchboard` zeigt das (bereits geschwärzte) Protokoll.
