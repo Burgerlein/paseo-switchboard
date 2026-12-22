@@ -42,6 +42,8 @@ export function resolveForAgent(
 export interface SessionRefs {
   /** SWITCHBOARD_ACCOUNT from the agent's environment (id or label). */
   envRef?: string | null;
+  /** "switchboard.account" agent metadata, set by the composer's account control before creation. */
+  metaRef?: string | null;
   /** "switchboard.account" agent label (id or label). */
   labelRef?: string | null;
   /** SWITCHBOARD_ALLOWED from the agent's environment: comma-separated labels or ids. */
@@ -74,7 +76,8 @@ export function openSession(
   agentId: string,
   refs: SessionRefs,
 ): { account: Account | null; state: SwitchboardState } {
-  const account = resolveForAgent(state, provider, agentId, refs.envRef || refs.labelRef);
+  const explicit = refs.envRef || refs.metaRef || null;
+  const account = resolveForAgent(state, provider, agentId, explicit || refs.labelRef);
   let next = state;
   const allowed = parseAllowed(state, provider, refs.allowedRef);
   if (allowed && !sameList(state.allowed[agentId], allowed)) {
@@ -82,7 +85,7 @@ export function openSession(
   }
   const pinned = state.assignments[agentId];
   const hasPin = !!pinned && findAccount(state, pinned)?.provider === provider;
-  const fromEnv = refs.envRef ? findByRef(state, provider, refs.envRef) : undefined;
+  const fromEnv = explicit ? findByRef(state, provider, explicit) : undefined;
   if (!hasPin && fromEnv && fromEnv.id === account?.id) {
     next = { ...next, assignments: { ...next.assignments, [agentId]: fromEnv.id } };
   }

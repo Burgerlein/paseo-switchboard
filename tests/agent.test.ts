@@ -91,3 +91,14 @@ describe("SWITCHBOARD_ALLOWED", () => {
     expect(must(removeAccount(s, "claude-b")).allowed["agent-1"]).toEqual(["claude-a"]);
   });
 });
+
+describe("account chosen in the composer (agent metadata)", () => {
+  it("is used and pinned like SWITCHBOARD_ACCOUNT", () => {
+    const opened = openSession(abc(), "claude", "agent-1", { metaRef: "c" });
+    expect(opened.account?.label).toBe("c");
+    expect(opened.state.assignments["agent-1"]).toBe("claude-c");
+  });
+  it("the environment wins over metadata", () => {
+    expect(openSession(abc(), "claude", "agent-1", { envRef: "b", metaRef: "c" }).account?.label).toBe("b");
+  });
+});

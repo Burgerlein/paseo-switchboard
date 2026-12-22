@@ -7,7 +7,7 @@ An account switcher for [Paseo](https://paseo.sh) agents. Use several accounts p
 ## Features
 
 - **Several accounts per provider.** Add, name and remove accounts. Each account gets its own isolated configuration directory, so logins do not collide.
-- **Account per agent.** Start an agent with a chosen account, or switch it with `/account <label>`.
+- **Account per agent.** Pick the account in the composer before you create an agent; running agents show a pill with their account and usage (`work · 42 %`) that switches it. Also `/account <label>`, an agent label or `SWITCHBOARD_ACCOUNT`.
 - **Default account per provider.** New agents start there. The default only changes when you change it.
 - **Automatic switch at a limit** ("5-hour limit reached" and similar), in an order you choose.
 - **Keep accounts out of the automatic switch.** Per account: *Do not use automatically* (never chosen by the switch, only when you pick it yourself) and *Lock as default* (can never become the default by accident). Example: a work account and a private one, and a limit must not silently move you to the work account.
@@ -44,8 +44,9 @@ In **Accounts**, press *Make default* on an account. New agents of that provider
 ## Choose the account for an agent
 
 - **New agent:** pass `SWITCHBOARD_ACCOUNT=<label>` in the agent's environment, e.g. `paseo run --env SWITCHBOARD_ACCOUNT=work ...`. Without it, the default is used. An explicit choice is honoured even for accounts marked *Do not use automatically*.
-- **Running agent:** type `/account` to list accounts, `/account <label>` to pick one, `/account default` to release. The change applies when the agent's session next starts.
-- **Label:** an agent label `switchboard.account=<label>` is read when a session is opened again (resume). It is not visible while an agent is first created, which is why the environment variable exists.
+- **New agent in the app:** the composer shows an *Account* choice (Default plus your accounts with their usage). It is stored on the agent and applied when it is created.
+- **Running agent:** press the account pill above the composer and pick another account, or type `/account` to list accounts, `/account <label>` to pick one, `/account default` to release. The change applies when the agent's session next starts.
+- **Label:** an agent label `switchboard.account=<label>` (e.g. `paseo run --label switchboard.account=work`) is read on every session open, including creation (Paseo 0.22).
 
 ## Automatic switch and the exclusion list
 
@@ -111,7 +112,7 @@ The setting applies to the screen, the log, error messages and the **Copy diagno
 
 - **Claude / Codex:** isolation uses `CLAUDE_CONFIG_DIR` (plus `CLAUDE_SECURESTORAGE_CONFIG_DIR`) and `CODEX_HOME`. On macOS, Claude may keep a login in the keychain; whether the second variable fully separates it is not verified here.
 - **Antigravity:** the CLI keeps one Google login per machine by default (OS keyring entry), and per-account directories are an open feature request upstream. The plugin passes `AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1` and a private `HOME`, a workaround reported by the community. **Experimental and unverified;** it may not separate accounts.
-- **Account at creation:** the plugin cannot read agent labels while an agent is created; use `SWITCHBOARD_ACCOUNT` or the default.
+- **Switching a running agent** applies from its next session. Claude keeps a conversation's history in the account's folder, so the new session may not continue the old conversation (tracked in #34).
 - **Switching a running session** is not possible; changes apply when a session starts again.
 - **Limit detection** relies on message text and may miss new wordings.
 - **Usage** is shown for Claude only. A login token that expired while the account was idle is not refreshed by the plugin; the screen then shows Claude Code's last cached value until the account is used or signed in again.

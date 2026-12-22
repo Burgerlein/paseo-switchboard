@@ -7,7 +7,7 @@ Ein Konto-Umschalter für [Paseo](https://paseo.sh)-Agenten. Mehrere Konten je A
 ## Funktionen
 
 - **Mehrere Konten je Anbieter.** Hinzufügen, benennen, entfernen. Jedes Konto hat ein eigenes, isoliertes Konfigurationsverzeichnis.
-- **Konto je Agent.** Agent mit gewähltem Konto starten oder per `/account <label>` umstellen.
+- **Konto je Agent.** Das Konto im Eingabefeld wählen, bevor ein Agent erstellt wird; laufende Agenten zeigen eine Pille mit Konto und Verbrauch (`work · 42 %`), über die man umstellt. Außerdem `/account <label>`, ein Agenten-Label oder `SWITCHBOARD_ACCOUNT`.
 - **Standardkonto je Anbieter.** Neue Agenten starten dort. Der Standard ändert sich nie von allein.
 - **Automatischer Wechsel bei Limit** („5-hour limit reached“ u. ä.), in einer Reihenfolge, die du festlegst.
 - **Konten aus dem Auto-Wechsel nehmen.** Je Konto: *Nicht automatisch verwenden* (wird nie vom Wechsel gewählt, nur wenn du es ausdrücklich wählst) und *Als Standard sperren* (kann nie versehentlich Standard werden). Beispiel: Firmenkonto und privates Konto; ein Limit darf nicht still aufs Firmenkonto springen.
@@ -44,8 +44,9 @@ Unter **Accounts** bei einem Konto *Make default* drücken. Ohne Standard nutzen
 ## Konto für einen Agenten wählen
 
 - **Neuer Agent:** `SWITCHBOARD_ACCOUNT=<label>` in der Umgebung des Agenten setzen, z. B. `paseo run --env SWITCHBOARD_ACCOUNT=work ...`. Ohne Angabe gilt der Standard. Eine ausdrückliche Wahl gilt auch für Konten mit *Nicht automatisch verwenden*.
-- **Laufender Agent:** `/account` listet die Konten, `/account <label>` wählt eines, `/account default` hebt die Wahl auf. Die Änderung gilt beim nächsten Start der Sitzung.
-- **Label:** Ein Agenten-Label `switchboard.account=<label>` wird gelesen, wenn eine Sitzung erneut geöffnet wird. Beim ersten Erstellen ist es nicht sichtbar, deshalb gibt es die Umgebungsvariable.
+- **Neuer Agent in der App:** Das Eingabefeld zeigt eine Auswahl *Account* (Standard plus deine Konten mit Verbrauch). Sie wird am Agenten gespeichert und beim Erstellen angewendet.
+- **Laufender Agent:** Die Konto-Pille über dem Eingabefeld drücken und ein anderes Konto wählen, oder `/account` listet die Konten, `/account <label>` wählt eines, `/account default` hebt die Wahl auf. Die Änderung gilt beim nächsten Start der Sitzung.
+- **Label:** Ein Agenten-Label `switchboard.account=<label>` (z. B. `paseo run --label switchboard.account=work`) wird bei jedem Sitzungsstart gelesen, auch beim Erstellen (Paseo 0.22).
 
 ## Auto-Wechsel und Ausnahmeliste
 
@@ -111,7 +112,7 @@ Die Einstellung gilt für Oberfläche, Protokoll, Fehlermeldungen und den Knopf 
 
 - **Claude / Codex:** Die Trennung nutzt `CLAUDE_CONFIG_DIR` (plus `CLAUDE_SECURESTORAGE_CONFIG_DIR`) und `CODEX_HOME`. Unter macOS kann Claude eine Anmeldung im Schlüsselbund halten; ob die zweite Variable sie vollständig trennt, ist hier nicht geprüft.
 - **Antigravity:** Die CLI hält standardmäßig nur eine Google-Anmeldung je Rechner (Eintrag in der Systemschlüsselverwaltung); Verzeichnisse je Konto sind ein offener Feature-Wunsch beim Hersteller. Das Plugin setzt `AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1` und ein eigenes `HOME`, einen von der Community berichteten Umweg. **Experimentell und ungeprüft;** er trennt die Konten womöglich nicht.
-- **Konto beim Erstellen:** Agenten-Labels sind beim Erstellen nicht lesbar; nutze `SWITCHBOARD_ACCOUNT` oder den Standard.
+- **Laufenden Agenten umstellen** gilt ab der nächsten Sitzung. Claude legt den Gesprächsverlauf im Ordner des Kontos ab; die neue Sitzung setzt das alte Gespräch deshalb womöglich nicht fort (#34).
 - **Laufende Sitzungen** lassen sich nicht umstellen; Änderungen gelten beim nächsten Sitzungsstart.
 - **Limit-Erkennung** beruht auf dem Meldungstext und kann neue Formulierungen verpassen.
 - **Verbrauch** gibt es nur für Claude. Ist der Token eines ungenutzten Kontos abgelaufen, erneuert das Plugin ihn nicht; dann steht der letzte Wert von Claude Code da, bis das Konto benutzt oder neu angemeldet wird.

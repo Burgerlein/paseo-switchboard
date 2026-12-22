@@ -4,6 +4,7 @@ import { z } from "zod";
 import { actRpc, stateRpc } from "./shared/rpc";
 import { providerOfAgent } from "./shared/env";
 import { SettingsScreen } from "./client/SettingsScreen";
+import { AgentAccountPill, DraftAccountSelect } from "./client/AccountControl";
 
 export default function contribute(client: PluginClientContext) {
   const offSettings = client.addSettingsScreen({ id: "accounts", title: "Accounts", icon: "Users", Component: SettingsScreen });
@@ -46,5 +47,9 @@ export default function contribute(client: PluginClientContext) {
     Component: ({ item }) => <Text>{item.data.text}</Text>,
   });
 
-  return () => { offSettings(); offSlash(); offNote(); };
+  // Account in the composer: a choice for new agents, a pill with usage for running ones.
+  const offDraft = client.addComposerItem({ id: "account", Component: DraftAccountSelect });
+  const offPill = client.addComposerPillItem({ id: "account", title: "Account", Component: AgentAccountPill });
+
+  return () => { offSettings(); offSlash(); offNote(); offDraft(); offPill(); };
 }

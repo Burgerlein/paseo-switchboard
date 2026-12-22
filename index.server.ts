@@ -182,7 +182,10 @@ export default function contribute(server: PluginServerContext) {
     const provider = providerOfAgent(request.provider);
     if (!provider) return;
     try {
-      const labelRef = await labelOf(ctx, request.agentId);
+      // Newer Paseo passes labels and metadata with the request; older ones need a lookup.
+      const labelRef = request.labels?.[LABEL_KEY] ?? (await labelOf(ctx, request.agentId));
+      const metaValue = request.metadata?.[LABEL_KEY];
+      const metaRef = typeof metaValue === "string" ? metaValue : null;
       // A creator may also pass SWITCHBOARD_ACCOUNT=<label> in the agent's env (usable at creation).
       const envRef = request.env[ENV_KEY] ?? null;
       // SWITCHBOARD_ALLOWED=<label,label> limits this agent's automatic switch.
@@ -190,7 +193,7 @@ export default function contribute(server: PluginServerContext) {
       let account: Account | null = null;
       // An account chosen via the env is pinned, so the limit switch knows where the agent runs.
       await update((s) => {
-        const opened = openSession(s, provider, request.agentId, { envRef, labelRef, allowedRef });
+        const opened = openSession(s, provider, request.agentId, { envRef, metaRef, labelRef, allowedRef });
         account = opened.account;
         return { ok: true, value: opened.state === s ? undefined : opened.state };
       });
