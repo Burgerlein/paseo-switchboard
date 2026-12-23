@@ -36,6 +36,7 @@ interface BadgeAccount { isDefault: boolean; lockedAsDefault: boolean; excludeFr
 export function badgesFor(a: BadgeAccount, r: UsageReading | undefined, now: number): Badge[] {
   const out: Badge[] = [];
   if (a.isDefault) out.push({ text: "Default", tone: "accent" });
+  if (r?.plan) out.push({ text: r.plan, tone: "muted" });
   if (a.lockedAsDefault) out.push({ text: "Never default", tone: "muted" });
   if (a.excludeFromAuto) out.push({ text: "Manual only", tone: "muted" });
   const full = r?.windows.some((w) => w.usedPct >= 100 && (!w.resetsAt || Date.parse(w.resetsAt) > now));

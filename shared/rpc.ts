@@ -64,6 +64,7 @@ export const usageReadingSchema = z.object({
   retryAt: z.string().nullable(),
   attemptedAt: z.string().nullable(),
   failures: z.number(),
+  plan: z.string().nullable().optional(),
 });
 export const usageViewSchema = z.object({ readings: z.record(z.string(), usageReadingSchema) });
 export type UsageView = z.infer<typeof usageViewSchema>;

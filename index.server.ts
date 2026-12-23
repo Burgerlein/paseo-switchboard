@@ -104,9 +104,11 @@ export default function contribute(server: PluginServerContext) {
     const all = await allReadings();
     const prev = all[id] ?? emptyReading();
     const now = Date.now();
-    const outcome = live ? await fetchClaudeUsage(configDir, now) : ({ kind: "failed", message: "live reading is off" } as const);
+    const read = live ? await fetchClaudeUsage(configDir, now) : { outcome: { kind: "failed", message: "live reading is off" } as const, plan: null };
+    const outcome = read.outcome;
     const cache = outcome.kind === "ok" ? null : await readClaudeCache(configDir);
     let next = applyOutcome(prev, outcome, now, cache);
+    next = { ...next, plan: read.plan ?? prev.plan ?? null };
     if (!live) next = { ...next, failures: 0, note: next.source ? "Live reading is off; showing Claude Code's last value." : "Live reading is off and there is no cached value yet." };
     all[id] = next;
     if (outcome.kind !== "ok") await log(`usage for "${findAccount(await current(), id)?.label ?? id}": ${outcome.kind}`);

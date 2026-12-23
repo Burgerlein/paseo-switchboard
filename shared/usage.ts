@@ -23,6 +23,8 @@ export interface UsageReading {
   attemptedAt: string | null;
   /** Consecutive failures, used for back-off. */
   failures: number;
+  /** Subscription, e.g. "Max 20x" or "Pro"; null when unknown. */
+  plan?: string | null;
 }
 
 export function emptyReading(): UsageReading {
@@ -75,6 +77,19 @@ export interface ClaudeToken {
   accessToken: string;
   /** Epoch ms, or null when unknown. */
   expiresAt: number | null;
+  /** From the stored login, e.g. subscriptionType "max" and rateLimitTier "default_claude_max_20x". */
+  subscriptionType?: string | null;
+  rateLimitTier?: string | null;
+}
+
+/** "Max 20x", "Max 5x", "Pro", "Team", … from Claude's stored login; null when unknown. */
+export function claudePlan(t: Pick<ClaudeToken, "subscriptionType" | "rateLimitTier"> | null): string | null {
+  const type = (t?.subscriptionType ?? "").toLowerCase();
+  const tier = (t?.rateLimitTier ?? "").toLowerCase();
+  const mult = tier.match(/(\d+)x/)?.[1];
+  if (type === "max" || tier.includes("max")) return mult ? `Max ${mult}x` : "Max";
+  if (!type) return null;
+  return type.charAt(0).toUpperCase() + type.slice(1);
 }
 
 export function tokenUsable(token: ClaudeToken | null, now: number): token is ClaudeToken {
@@ -118,7 +133,7 @@ export function applyOutcome(
 ): UsageReading {
   const at = new Date(now).toISOString();
   if (outcome.kind === "ok") {
-    return { windows: outcome.windows, measuredAt: at, source: "live", note: null, retryAt: null, attemptedAt: at, failures: 0 };
+    return { windows: outcome.windows, measuredAt: at, source: "live", note: null, retryAt: null, attemptedAt: at, failures: 0, plan: prev.plan ?? null };
   }
   const base: UsageReading = { ...prev, attemptedAt: at, failures: prev.failures + 1, retryAt: null };
   const newerCache = cache && (!prev.measuredAt || (cache.measuredAt ?? "") > prev.measuredAt);

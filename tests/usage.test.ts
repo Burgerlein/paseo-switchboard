@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyOutcome, emptyReading, isDue, manualAllowed, parseClaudeCache, parseClaudeUsage, peakPct, type UsageReading } from "../shared/usage";
+import { applyOutcome, claudePlan, emptyReading, isDue, manualAllowed, parseClaudeCache, parseClaudeUsage, peakPct, type UsageReading } from "../shared/usage";
 import { claudeKeychainService, parseClaudeCredentials } from "../server/claude";
 import { accountOfAgent, badgesFor, describeReading, resetText, toneOf } from "../shared/usageView";
 import { loginFinished, loginUrl, screenTail, signInCommand } from "../shared/signin";
@@ -30,7 +30,7 @@ describe("parsing", () => {
   });
   it("reads the access token from plain or hex-encoded credentials", () => {
     const json = JSON.stringify({ claudeAiOauth: { accessToken: "fake-token", expiresAt: 123 } });
-    expect(parseClaudeCredentials(json)).toEqual({ accessToken: "fake-token", expiresAt: 123 });
+    expect(parseClaudeCredentials(json)).toMatchObject({ accessToken: "fake-token", expiresAt: 123 });
     expect(parseClaudeCredentials(Buffer.from(json).toString("hex"))?.accessToken).toBe("fake-token");
     expect(parseClaudeCredentials("{}")).toBeNull();
   });
@@ -151,5 +151,22 @@ describe("account tiles", () => {
     expect(accountOfAgent(view, "claude", "y")).toBe("claude-a");
     expect(accountOfAgent(view, "codex", "y")).toBeNull();
     expect(accountOfAgent(view, null, "y")).toBeNull();
+  });
+});
+
+describe("plan", () => {
+  it("names the subscription from Claude's stored login", () => {
+    expect(claudePlan({ subscriptionType: "max", rateLimitTier: "default_claude_max_20x" })).toBe("Max 20x");
+    expect(claudePlan({ subscriptionType: "max", rateLimitTier: "default_claude_max_5x" })).toBe("Max 5x");
+    expect(claudePlan({ subscriptionType: "pro", rateLimitTier: "default_claude_ai" })).toBe("Pro");
+    expect(claudePlan({ subscriptionType: "team", rateLimitTier: null })).toBe("Team");
+    expect(claudePlan({ subscriptionType: null, rateLimitTier: null })).toBeNull();
+    expect(claudePlan(null)).toBeNull();
+  });
+  it("reads plan fields with the token and shows the plan as a badge", () => {
+    const json = JSON.stringify({ claudeAiOauth: { accessToken: "fake", expiresAt: 1, subscriptionType: "pro", rateLimitTier: "default_claude_ai" } });
+    expect(parseClaudeCredentials(json)).toMatchObject({ subscriptionType: "pro", rateLimitTier: "default_claude_ai" });
+    const r = { ...emptyReading(), plan: "Max 20x" };
+    expect(badgesFor({ isDefault: true, lockedAsDefault: false, excludeFromAuto: false }, r, T0).map((b) => b.text)).toEqual(["Default", "Max 20x"]);
   });
 });

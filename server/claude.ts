@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { userInfo } from "node:os";
 import { join } from "node:path";
-import { parseClaudeCache, parseClaudeUsage, tokenUsable, type ClaudeToken, type LiveOutcome, type UsageWindow } from "../shared/usage";
+import { claudePlan, parseClaudeCache, parseClaudeUsage, tokenUsable, type ClaudeToken, type LiveOutcome, type UsageWindow } from "../shared/usage";
 
 /**
  * Live usage for one Claude account. The login token is read only for this request, kept in
@@ -17,9 +17,14 @@ export function parseClaudeCredentials(raw: string): ClaudeToken | null {
   // `security -w` prints the value hex-encoded when it is not plain text.
   if (/^[0-9a-f]+$/i.test(text) && text.length % 2 === 0) text = Buffer.from(text, "hex").toString("utf8");
   try {
-    const oauth = (JSON.parse(text) as { claudeAiOauth?: { accessToken?: unknown; expiresAt?: unknown } }).claudeAiOauth;
+    const oauth = (JSON.parse(text) as { claudeAiOauth?: { accessToken?: unknown; expiresAt?: unknown; subscriptionType?: unknown; rateLimitTier?: unknown } }).claudeAiOauth;
     if (!oauth || typeof oauth.accessToken !== "string" || !oauth.accessToken) return null;
-    return { accessToken: oauth.accessToken, expiresAt: typeof oauth.expiresAt === "number" ? oauth.expiresAt : null };
+    return {
+      accessToken: oauth.accessToken,
+      expiresAt: typeof oauth.expiresAt === "number" ? oauth.expiresAt : null,
+      subscriptionType: typeof oauth.subscriptionType === "string" ? oauth.subscriptionType : null,
+      rateLimitTier: typeof oauth.rateLimitTier === "string" ? oauth.rateLimitTier : null,
+    };
   } catch {
     return null;
   }
@@ -62,8 +67,14 @@ export async function readClaudeCache(configDir: string): Promise<{ windows: Usa
   return text ? parseClaudeCache(text) : null;
 }
 
-export async function fetchClaudeUsage(configDir: string, now = Date.now()): Promise<LiveOutcome> {
+/** Live usage plus the plan from the same stored login (the plan is known even when the token expired). */
+export async function fetchClaudeUsage(configDir: string, now = Date.now()): Promise<{ outcome: LiveOutcome; plan: string | null }> {
   const token = await readToken(configDir);
+  const plan = claudePlan(token);
+  return { outcome: await usageWith(token, now), plan };
+}
+
+async function usageWith(token: ClaudeToken | null, now: number): Promise<LiveOutcome> {
   if (!tokenUsable(token, now)) return { kind: "signed_out" };
   try {
     const res = await fetch(USAGE_URL, {
