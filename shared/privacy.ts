@@ -88,3 +88,9 @@ export function buildDiagnostics(
   for (const e of extra.errors ?? []) lines.push(`error: ${e}`);
   return redact(lines.join("\n"), state, mode);
 }
+
+/** Any address in free text (e.g. CLI output), shown per privacy mode. */
+export function redactEmails(text: string, mode: PrivacyMode): string {
+  if (mode === "full") return text;
+  return text.replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, (m) => (mode === "mask" ? maskEmail(m) : "[address hidden]"));
+}

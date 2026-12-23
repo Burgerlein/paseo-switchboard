@@ -9,12 +9,14 @@ import { ExternalLink, TextInput } from "@getpaseo/plugin/client/ui";
 import { loginFinished, loginUrl, screenTail } from "../shared/signin";
 import { useRpc } from "@getpaseo/plugin/client";
 import { signInStatusRpc } from "../shared/rpc";
+import { redactEmails } from "../shared/privacy";
+import type { PrivacyMode } from "../shared/types";
 
 /**
  * The sign-in terminal, mirrored inside the settings: screen text, a link to the login page,
  * keys for the CLI's menus and a field for the code. The settings stay open the whole time.
  */
-export function SignInPanel({ accountId, terminal, theme, onDone }: { accountId: string; terminal: PaseoTerminalHandle; theme: PluginTheme; onDone(): void }) {
+export function SignInPanel({ accountId, provider, privacy, terminal, theme, onDone }: { accountId: string; provider: string; privacy: PrivacyMode; terminal: PaseoTerminalHandle; theme: PluginTheme; onDone(): void }) {
   const c = theme.colors;
   const [lines, setLines] = useState<string[]>([]);
   const [code, setCode] = useState("");
@@ -51,12 +53,12 @@ export function SignInPanel({ accountId, terminal, theme, onDone }: { accountId:
     <View style={{ padding: 10, gap: 8, borderRadius: 8, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface1 }}>
       <Text style={{ color: c.foregroundMuted, fontSize: 12 }}>
         {done
-          ? `Signed in${signedIn?.plan ? ` (${signedIn.plan})` : ""}. Usage is being read. Press Done to close.`
+          ? `Signed in${signedIn?.plan ? ` (${signedIn.plan})` : ""}.${provider === "claude" ? " Usage is being read." : ""} Press Done to close.`
           : ended ? "The login command has ended. If you signed in, this updates within a few seconds; otherwise press Close and try again."
           : "A browser window opens the login page. Sign in there with this account (a private window avoids picking up another login). If a code is shown, paste it below. Use the keys for any questions the CLI asks first."}
       </Text>
       <View style={{ padding: 8, borderRadius: 6, backgroundColor: c.surface0 }}>
-        <Text selectable style={{ color: c.foreground, fontFamily: "Menlo", fontSize: 11 }}>{screenTail(lines).join("\n") || (ended ? "(terminal closed)" : Date.now() - startedAt > 10_000
+        <Text selectable style={{ color: c.foreground, fontFamily: "Menlo", fontSize: 11 }}>{redactEmails(screenTail(lines).join("\n"), privacy) || (ended ? "(terminal closed)" : Date.now() - startedAt > 10_000
           ? "No output yet. If this stays empty, the CLI ended without a word or is not installed where Paseo's daemon runs. Close and try again after updating the plugin."
           : "Starting…")}</Text>
       </View>
