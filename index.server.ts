@@ -11,6 +11,7 @@ import { parseSignInStatus, signInCommand, STATUS_COMMAND } from "./shared/signi
 import { execFile } from "node:child_process";
 import { fetchClaudeUsage, readClaudeCache } from "./server/claude";
 import { fetchAgyUsage } from "./server/antigravity";
+import { fetchCodexUsage } from "./server/codex";
 import { loadUsage, saveUsage } from "./server/usageStore";
 import { isLimitMessage, nextForAgent, openSession } from "./shared/selection";
 import { assignAgent, findAccount } from "./shared/accounts";
@@ -103,14 +104,16 @@ export default function contribute(server: PluginServerContext) {
     return readings;
   }
   /** Providers whose usage the plugin can read. */
-  const READS_USAGE = new Set(["claude", "antigravity"]);
+  const READS_USAGE = new Set(["claude", "antigravity", "codex"]);
   async function readOne(id: string, configDir: string, live: boolean): Promise<void> {
     const all = await allReadings();
     const prev = all[id] ?? emptyReading();
     const now = Date.now();
     const acc = findAccount(await current(), id);
-    if (acc?.provider === "antigravity") {
-      const read = live ? await fetchAgyUsage(acc) : { outcome: { kind: "failed", message: "live reading is off" } as const, plan: null };
+    if (acc && acc.provider !== "claude") {
+      const read = !live
+        ? { outcome: { kind: "failed", message: "live reading is off" } as const, plan: null }
+        : acc.provider === "codex" ? await fetchCodexUsage(acc) : await fetchAgyUsage(acc);
       if ("shape" in read && read.shape) await log(`antigravity usage answer not understood; shape: ${read.shape}`);
       all[id] = { ...applyOutcome(prev, read.outcome, now, null), plan: read.plan ?? prev.plan ?? null };
       if (read.outcome.kind !== "ok") await log(`usage for "${acc.label}": ${read.outcome.kind}`);

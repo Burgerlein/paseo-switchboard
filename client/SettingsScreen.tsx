@@ -168,7 +168,7 @@ export function SettingsScreen({ theme }: PluginSurfaceProps) {
               {list.map((a, i) => (
                 <AccountTile key={a.id} account={a} reading={usage?.readings[a.id]} agents={agentCount(a.id)} signedIn={signedIn[a.id]} theme={theme} now={now}
                   actions={{
-                    refresh: p !== "codex" ? () => void refresh(a.id) : undefined,
+                    refresh: () => void refresh(a.id),
                     toggleDefault: () => void run({ type: "setDefault", provider: p, id: a.isDefault ? null : a.id }),
                     toggleExclude: () => void run({ type: "exclude", id: a.id, value: !a.excludeFromAuto }),
                     toggleLock: () => void run({ type: "lock", id: a.id, value: !a.lockedAsDefault }),

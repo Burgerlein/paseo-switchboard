@@ -7,6 +7,7 @@
 - Claude plan per account (Max 20x, Max 5x, Pro, Team, …) as a badge, read from the same stored login as the usage; no extra request.
 - Sign-in state per account from the provider CLI (`claude auth status`, `codex login status`, `agy models`) as a badge, checked when the settings open and after *Done*.
 - Antigravity usage per account through `agy usage --json` in the account's environment (same interval and back-off as Claude); unknown answers are logged by shape only.
+- Codex usage and plan per account through `codex app-server` (`account/read`, `account/rateLimits/read`) in the account's environment; no token is read by the plugin.
 - *Sign in* button per account runs the CLI with the account's login folder and mirrors it inside the settings (screen, login link, menu keys, code field), so the settings stay open.
 - Settings show accounts as tiles per provider (two columns where there is room): actions as icons, badges for default, manual-only and limits, usage bars, agent count and freshness; *Add account* next to each provider.
 - Composer menu for running agents: the pill shows usage (`5h 9 · 7d 43`); the menu lists accounts with a check, usage and reset times, plus *Follow default* and *Manage accounts…* (opens the accounts screen). New agents get the same usage line in their account list.

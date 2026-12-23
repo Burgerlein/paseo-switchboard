@@ -12,7 +12,7 @@ Ein Konto-Umschalter für [Paseo](https://paseo.sh)-Agenten. Mehrere Konten je A
 - **Automatischer Wechsel bei Limit** („5-hour limit reached“ u. ä.), in einer Reihenfolge, die du festlegst.
 - **Konten aus dem Auto-Wechsel nehmen.** Je Konto: *Nicht automatisch verwenden* (wird nie vom Wechsel gewählt, nur wenn du es ausdrücklich wählst) und *Als Standard sperren* (kann nie versehentlich Standard werden). Beispiel: Firmenkonto und privates Konto; ein Limit darf nicht still aufs Firmenkonto springen.
 - **Privatsphäre-Schalter.** Adressen sind standardmäßig verborgen, siehe [Datenschutz](#datenschutz).
-- **Verbrauch je Konto (Claude).** Balken für das 5-Stunden- und das Wochenlimit mit Reset-Zeit, gelesen ein Konto nach dem anderen, standardmäßig alle 10 Minuten (5–60). Bei Rate-Limits oder Fehlern bleibt der letzte Wert stehen und es wird seltener gefragt. Antigravity über `agy usage`; Codex: noch nicht.
+- **Verbrauch je Konto (Claude).** Balken für das 5-Stunden- und das Wochenlimit mit Reset-Zeit, gelesen ein Konto nach dem anderen, standardmäßig alle 10 Minuten (5–60). Bei Rate-Limits oder Fehlern bleibt der letzte Wert stehen und es wird seltener gefragt. Antigravity über `agy usage`, Codex über `codex app-server`; beide nutzen ihren eigenen Login, das Plugin liest dafür keinen Token.
 - **Anmelden aus den Einstellungen.** *Sign in* startet den Login-Befehl des Anbieters (`claude auth login`, `codex login`, `agy login`) mit dem Login-Ordner des Kontos in einem Hintergrund-Terminal und zeigt es direkt in den Einstellungen: Der Browser öffnet die Login-Seite, dazu gibt es einen Link und ein Feld für den Code. Ohne Workspace wird stattdessen der Befehl kopiert.
 
 ## Installation
