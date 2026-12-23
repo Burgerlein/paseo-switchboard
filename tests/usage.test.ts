@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { applyOutcome, emptyReading, isDue, manualAllowed, parseClaudeCache, parseClaudeUsage, peakPct, type UsageReading } from "../shared/usage";
 import { claudeKeychainService, parseClaudeCredentials } from "../server/claude";
 import { describeReading, resetText, toneOf } from "../shared/usageView";
-import { signInCommand } from "../shared/signin";
+import { loginUrl, screenTail, signInCommand } from "../shared/signin";
 
 const T0 = Date.parse("2026-01-01T12:00:00Z");
 const min = 60_000;
@@ -117,5 +117,16 @@ describe("sign-in command", () => {
     expect(c.command).toBe("/usr/bin/env");
     expect(c.args).toEqual(["CLAUDE_CONFIG_DIR=/base/my accounts/claude-work", "CLAUDE_SECURESTORAGE_CONFIG_DIR=/base/my accounts/claude-work", "claude"]);
     expect(c.shell).toBe("env 'CLAUDE_CONFIG_DIR=/base/my accounts/claude-work' 'CLAUDE_SECURESTORAGE_CONFIG_DIR=/base/my accounts/claude-work' claude");
+  });
+});
+
+describe("sign-in panel", () => {
+  it("finds the last login link on the screen", () => {
+    expect(loginUrl(["Browser didn't open? Use the url below:", "", "https://example.com/oauth/authorize?code=true&state=abc", "Paste code here >"])).toBe("https://example.com/oauth/authorize?code=true&state=abc");
+    expect(loginUrl(["no link"])).toBeNull();
+  });
+  it("keeps the last non-empty lines", () => {
+    expect(screenTail(["a  ", "b", "", "  "], 5)).toEqual(["a", "b"]);
+    expect(screenTail(["1", "2", "3"], 2)).toEqual(["2", "3"]);
   });
 });

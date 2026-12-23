@@ -4,7 +4,7 @@
 
 - Built against the Paseo plugin SDK 0.22.1; requires Paseo 0.22 or newer.
 - Usage per Claude account in the settings: 5-hour and weekly bars, reset times, source and age. Read live one account at a time (default every 10 minutes), with back-off and Retry-After; falls back to Claude Code's cached value. Can be turned off.
-- *Sign in* button per account opens a terminal with the account's login folder.
+- *Sign in* button per account runs the CLI with the account's login folder and mirrors it inside the settings (screen, login link, menu keys, code field), so the settings stay open.
 - Account in the composer: a choice for new agents (stored as agent metadata), and a pill with account and usage on running agents that switches the account for the next session.
 - The agent label `switchboard.account` now also applies at creation (Paseo 0.22 passes labels to the hook).
 - Fix: the automatic switch now starts from the account an agent was given via `SWITCHBOARD_ACCOUNT` (or its agent label), not from the default.

@@ -8,11 +8,13 @@ import {
 import type { Action, SwitchboardView, UsageView } from "../shared/rpc";
 import { actRpc, diagnosticsRpc, settings, signInRpc, stateRpc, usageRefreshRpc, usageRpc } from "../shared/rpc";
 import { UsageBlock } from "./Usage";
+import { SignInPanel } from "./SignInPanel";
+import type { PaseoTerminalHandle } from "@getpaseo/client";
 import { PROVIDERS, type Provider } from "../shared/types";
 
 const PROVIDER_NAMES: Record<Provider, string> = { claude: "Claude", codex: "Codex", antigravity: "Antigravity" };
 
-export function SettingsScreen({ theme, navigation }: PluginSurfaceProps) {
+export function SettingsScreen({ theme }: PluginSurfaceProps) {
   const toast = useToast();
   const paseo = usePaseo();
   const recent = useWorkspaces({ orderBy: ["lastPromptAt", "desc"] });
@@ -21,6 +23,7 @@ export function SettingsScreen({ theme, navigation }: PluginSurfaceProps) {
   const signIn = useRpc(signInRpc);
   const [usage, setUsage] = useState<UsageView | null>(null);
   const [now, setNow] = useState(Date.now());
+  const [signing, setSigning] = useState<{ id: string; terminal: PaseoTerminalHandle } | null>(null);
   const getState = useRpc(stateRpc);
   const act = useRpc(actRpc);
   const getDiag = useRpc(diagnosticsRpc);
@@ -46,16 +49,20 @@ export function SettingsScreen({ theme, navigation }: PluginSurfaceProps) {
     if (r.message) toast.show(r.message);
   }, [refreshUsage, toast]);
 
-  /** Opens a terminal with the account's own login directory; falls back to copying the command. */
+  /**
+   * Starts the CLI with the account's own login directory in a background terminal and mirrors it
+   * here, so the settings can stay open. Without a workspace, the command is copied instead.
+   */
   const startSignIn = useCallback(async (id: string) => {
     const r = await signIn({ id });
     if (!r.ok) { toast.show(r.error ?? "Failed.", { variant: "error" }); return; }
     const ws = recent[0];
     if (ws) {
       try {
-        await paseo.terminals.create({ workspaceId: ws.id, name: "Sign in", command: r.command, args: r.args });
-        navigation?.openWorkspace({ workspaceId: ws.id, serverId: ws.hostId });
-        toast.show("Terminal opened. Follow the login there, then press Refresh.");
+        if (signing) await signing.terminal.kill().catch(() => undefined);
+        // Wide, so the login link is printed on one line.
+        const terminal = await paseo.terminals.create({ workspaceId: ws.id, name: "Switchboard sign-in", command: r.command, args: r.args, size: { rows: 40, cols: 400 } });
+        setSigning({ id, terminal });
         return;
       } catch {
         // fall through to copying
@@ -63,7 +70,20 @@ export function SettingsScreen({ theme, navigation }: PluginSurfaceProps) {
     }
     await copyText(r.shell);
     toast.show("Sign-in command copied. Paste it into a terminal, then press Refresh.");
-  }, [signIn, recent, paseo, navigation, toast]);
+  }, [signIn, recent, paseo, signing, toast]);
+
+  // Closing the settings ends a sign-in that is still running; nothing is left behind.
+  const signingRef = useRef(signing);
+  signingRef.current = signing;
+  useEffect(() => () => { void signingRef.current?.terminal.kill().catch(() => undefined); }, []);
+
+  const finishSignIn = useCallback(async () => {
+    if (!signing) return;
+    const id = signing.id;
+    await signing.terminal.kill().catch(() => undefined);
+    setSigning(null);
+    await refresh(id);
+  }, [signing, refresh]);
 
   const run = useCallback(async (action: Action) => {
     const r = await act(action);
@@ -139,8 +159,9 @@ export function SettingsScreen({ theme, navigation }: PluginSurfaceProps) {
                   <SettingsRow label={a.isDefault ? `${a.label} (default)` : a.label} hint={a.identity || undefined} />
                   {usage?.readings[a.id] && <UsageBlock reading={usage.readings[a.id]} theme={theme} now={now} />}
                   {p === "claude" && <SettingsAction label="Usage" actionLabel="Refresh" onPress={() => void refresh(a.id)} />}
-                  <SettingsAction label="Sign in" hint="Opens the CLI with this account's own login folder." actionLabel="Sign in"
+                  <SettingsAction label="Sign in" hint="Runs the CLI with this account's own login folder, right here." actionLabel={signing?.id === a.id ? "Restart" : "Sign in"}
                     onPress={() => void startSignIn(a.id)} />
+                  {signing?.id === a.id && <SignInPanel terminal={signing.terminal} theme={theme} onDone={() => void finishSignIn()} />}
                   <SettingsAction label="Default" actionLabel={a.isDefault ? "Unset default" : "Make default"} disabled={a.lockedAsDefault && !a.isDefault}
                     onPress={() => void run({ type: "setDefault", provider: p, id: a.isDefault ? null : a.id })} />
                   <SettingsSwitch label="Do not use automatically" hint="Only used when you pick it for an agent."
