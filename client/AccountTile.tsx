@@ -31,8 +31,9 @@ function IconButton({ icon, title, color, onPress, active, theme }: { icon: stri
         <Icon name={icon} size={18} color={color} />
       </Pressable>
       {tip && (
-        <View pointerEvents="none" style={{ position: "absolute", top: 34, right: 0, width: Math.ceil(title.length * 6.6) + 18, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, backgroundColor: c.surface2, borderWidth: 1, borderColor: c.border }}>
-          <Text numberOfLines={1} style={{ color: c.foreground, fontSize: 12 }}>{title}</Text>
+        <View pointerEvents="none" style={{ position: "absolute", top: 34, right: 0, width: Math.ceil(title.length * 6.6) + 18, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, backgroundColor: "#111214", borderWidth: 1, borderColor: "#3a3b40", shadowColor: "#000", shadowOpacity: 0.35, shadowRadius: 6, shadowOffset: { width: 0, height: 2 } }}>
+          {/* Solid colours: theme surfaces can be translucent ("glass"), which made the label hard to read. */}
+          <Text numberOfLines={1} style={{ color: "#f4f4f5", fontSize: 12 }}>{title}</Text>
         </View>
       )}
     </View>
