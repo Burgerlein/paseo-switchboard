@@ -210,6 +210,13 @@ export function SettingsScreen({ theme }: PluginSurfaceProps) {
             disabled={!ready}
             onValueChange={(v) => ready && void prefs.save({ ...prefs.values, autoSwitch: v }, prefs.revision)}
           />
+          <SettingsSwitch
+            label="Continue on the new account at once"
+            hint="After a switch at a limit, reopen the agent's session on the new account, carry the conversation over (Claude) and let it continue. Off: the new account applies at the next session."
+            value={ready ? prefs.values.continueAfterSwitch : true}
+            disabled={!ready}
+            onValueChange={(v) => ready && void prefs.save({ ...prefs.values, continueAfterSwitch: v }, prefs.revision)}
+          />
         </SettingsCard>
       </SettingsSection>
 

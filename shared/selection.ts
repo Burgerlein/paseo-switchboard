@@ -102,9 +102,21 @@ export function nextForAgent(
   provider: Provider,
   agentId: string,
   labelRef?: string | null,
+  /** Accounts known to be at a limit right now (see `fullAccounts`); never chosen. */
+  fullIds: readonly string[] = [],
 ): Account | null {
   const current = resolveForAgent(state, provider, agentId, labelRef);
-  return pickNextAccount(state, provider, current?.id ?? null, [], state.allowed[agentId]);
+  return pickNextAccount(state, provider, current?.id ?? null, fullIds, state.allowed[agentId]);
+}
+
+/** Accounts with a window at 100 % that has not reset yet. Unknown usage counts as free. */
+export function fullAccounts(
+  readings: Record<string, { windows: { usedPct: number; resetsAt: string | null }[] }>,
+  now: number,
+): string[] {
+  return Object.entries(readings)
+    .filter(([, r]) => r.windows.some((w) => w.usedPct >= 100 && (!w.resetsAt || Date.parse(w.resetsAt) > now)))
+    .map(([id]) => id);
 }
 
 /** Accounts in switch order: configured order first, then the rest by creation. */

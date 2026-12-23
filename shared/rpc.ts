@@ -11,6 +11,8 @@ export const settings = defineSettings({
   schema: z.object({
     privacy: z.enum(["hide", "mask", "full"]).default("hide"),
     autoSwitch: z.boolean().default(true),
+    /** After a switch at a limit: reopen the session on the new account and continue at once. */
+    continueAfterSwitch: z.boolean().default(true),
     /** Read usage live from the provider (Claude). Off: only Claude Code's own cached values. */
     usageLive: z.boolean().default(true),
     /** Minutes between automatic usage reads per account. */

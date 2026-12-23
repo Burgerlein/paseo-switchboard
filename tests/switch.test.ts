@@ -1,0 +1,74 @@
+import { mkdir, mkdtemp, readFile, rm, utimes, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import { addAccount, emptyState, setDefault } from "../shared/accounts";
+import { fullAccounts, nextForAgent } from "../shared/selection";
+import { claudeProjectSlug, matchesProject } from "../shared/claudeProjects";
+import { carryClaudeHistory } from "../server/claudeHistory";
+import type { SwitchboardState } from "../shared/types";
+
+const T0 = Date.parse("2026-01-01T12:00:00Z");
+const must = <T,>(r: { ok: boolean; value?: T; error?: string }): T => { if (!r.ok) throw new Error(r.error); return r.value as T; };
+function abc(): SwitchboardState {
+  let s = emptyState();
+  for (const label of ["a", "b", "c"]) s = must(addAccount(s, { provider: "claude", label, baseDir: "/base", now: "x" }));
+  return must(setDefault(s, "claude", "claude-a"));
+}
+
+describe("switch only to a free account", () => {
+  it("knows which accounts are at a limit right now", () => {
+    const readings = {
+      "claude-b": { windows: [{ usedPct: 100, resetsAt: "2026-01-01T15:00:00Z" }] },
+      "claude-c": { windows: [{ usedPct: 100, resetsAt: "2026-01-01T11:00:00Z" }, { usedPct: 40, resetsAt: null }] },
+    };
+    expect(fullAccounts(readings, T0)).toEqual(["claude-b"]);
+  });
+  it("skips a full account and takes the next free one", () => {
+    expect(nextForAgent(abc(), "claude", "agent-1", null, ["claude-b"])?.label).toBe("c");
+    expect(nextForAgent(abc(), "claude", "agent-1", null, ["claude-b", "claude-c"])).toBeNull();
+  });
+});
+
+describe("claude project folder", () => {
+  it("follows Claude Code's naming", () => {
+    expect(claudeProjectSlug("/Users/dev/my repo.v2")).toBe("-Users-dev-my-repo-v2");
+    expect(matchesProject("-Users-dev-app", "/Users/dev/app")).toBe(true);
+    expect(matchesProject("-Users-dev-app2", "/Users/dev/app")).toBe(false);
+    const long = `/${"x".repeat(250)}`;
+    expect(matchesProject(`${claudeProjectSlug(long).slice(0, 200)}-abc123`, long)).toBe(true);
+  });
+});
+
+describe("carrying history to the new account", () => {
+  const dirs: string[] = [];
+  afterEach(async () => { for (const d of dirs.splice(0)) await rm(d, { recursive: true, force: true }); });
+  it("copies missing and newer session files of this project only, and never deletes", async () => {
+    const root = await mkdtemp(join(tmpdir(), "sb-hist-")); dirs.push(root);
+    const from = join(root, "claude-a"); const to = join(root, "claude-b");
+    const cwd = "/work/app";
+    const slug = claudeProjectSlug(cwd);
+    await mkdir(join(from, "projects", slug, "sub"), { recursive: true });
+    await mkdir(join(from, "projects", "-other"), { recursive: true });
+    await mkdir(join(to, "projects", slug), { recursive: true });
+    await writeFile(join(from, "projects", slug, "s1.jsonl"), "old-account s1");
+    await writeFile(join(from, "projects", slug, "sub", "x.json"), "nested");
+    await writeFile(join(from, "projects", slug, "s2.jsonl"), "old-account s2");
+    await writeFile(join(from, "projects", "-other", "o.jsonl"), "other project");
+    await writeFile(join(to, "projects", slug, "s2.jsonl"), "new-account s2 (newer)");
+    await writeFile(join(to, "projects", slug, "keep.jsonl"), "only here");
+    const past = new Date(T0 - 60_000);
+    await utimes(join(from, "projects", slug, "s2.jsonl"), past, past);
+
+    expect(await carryClaudeHistory(from, to, cwd)).toBe(2);
+    expect(await readFile(join(to, "projects", slug, "s1.jsonl"), "utf8")).toBe("old-account s1");
+    expect(await readFile(join(to, "projects", slug, "sub", "x.json"), "utf8")).toBe("nested");
+    expect(await readFile(join(to, "projects", slug, "s2.jsonl"), "utf8")).toBe("new-account s2 (newer)");
+    expect(await readFile(join(to, "projects", slug, "keep.jsonl"), "utf8")).toBe("only here");
+    await expect(readFile(join(to, "projects", "-other", "o.jsonl"), "utf8")).rejects.toThrow();
+  });
+  it("does nothing when the old account has no history for this folder", async () => {
+    const root = await mkdtemp(join(tmpdir(), "sb-hist-")); dirs.push(root);
+    expect(await carryClaudeHistory(join(root, "a"), join(root, "b"), "/nowhere")).toBe(0);
+  });
+});

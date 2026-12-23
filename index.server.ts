@@ -13,7 +13,8 @@ import { fetchClaudeUsage, readClaudeCache } from "./server/claude";
 import { fetchAgyUsage } from "./server/antigravity";
 import { fetchCodexUsage } from "./server/codex";
 import { loadUsage, saveUsage } from "./server/usageStore";
-import { isLimitMessage, nextForAgent, openSession } from "./shared/selection";
+import { fullAccounts, isLimitMessage, nextForAgent, openSession, resolveForAgent } from "./shared/selection";
+import { carryClaudeHistory } from "./server/claudeHistory";
 import { assignAgent, findAccount } from "./shared/accounts";
 import { toView } from "./shared/view";
 import { loadState, savePublic, saveState } from "./server/store";
@@ -23,6 +24,7 @@ const VERSION = "0.1.0";
 const LABEL_KEY = "switchboard.account";
 const ENV_KEY = "SWITCHBOARD_ACCOUNT";
 const ALLOWED_KEY = "SWITCHBOARD_ALLOWED";
+const CONTINUE_PROMPT = "The previous account hit its usage limit, so this session now runs on another account. Continue where you left off.";
 
 export default function contribute(server: PluginServerContext) {
   const home = process.env.PASEO_HOME ?? join(homedir(), ".paseo");
@@ -37,6 +39,10 @@ export default function contribute(server: PluginServerContext) {
   async function mode(): Promise<PrivacyMode> {
     const s = await prefs.read();
     return s.status === "ready" ? s.values.privacy : "hide";
+  }
+  async function continueAfterSwitch(): Promise<boolean> {
+    const s = await prefs.read();
+    return s.status === "ready" ? s.values.continueAfterSwitch : true;
   }
   async function autoSwitchOn(): Promise<boolean> {
     const s = await prefs.read();
@@ -230,15 +236,28 @@ export default function contribute(server: PluginServerContext) {
       // SWITCHBOARD_ALLOWED=<label,label> limits this agent's automatic switch.
       const allowedRef = request.env[ALLOWED_KEY] ?? null;
       let account: Account | null = null;
+      let previous: Account | null = null;
       // An account chosen via the env is pinned, so the limit switch knows where the agent runs.
+      // The account of each opened session is remembered, to carry history over on a switch.
       await update((s) => {
         const opened = openSession(s, provider, request.agentId, { envRef, metaRef, labelRef, allowedRef });
         account = opened.account;
-        return { ok: true, value: opened.state === s ? undefined : opened.state };
+        const prevId = s.sessions?.[request.agentId];
+        previous = prevId ? findAccount(s, prevId) ?? null : null;
+        let next = opened.state;
+        const nowId = opened.account?.id;
+        if (nowId && prevId !== nowId) next = { ...next, sessions: { ...(next.sessions ?? {}), [request.agentId]: nowId } };
+        return { ok: true, value: next === s ? undefined : next };
       });
       const { [ENV_KEY]: _drop, [ALLOWED_KEY]: _dropAllowed, ...restEnv } = request.env;
       const chosen = account as Account | null;
       if (!chosen) return { ...request, env: restEnv };
+      const before = previous as Account | null;
+      if (provider === "claude" && before && before.id !== chosen.id && request.reason !== "create") {
+        // The conversation lives in the old account's folder; copy it so the session can resume.
+        const copied = await carryClaudeHistory(before.configDir, chosen.configDir, request.cwd).catch(() => -1);
+        await log(`agent ${request.agentId}: moved from "${before.label}" to "${chosen.label}"; history files copied: ${copied}`);
+      }
       await log(`agent ${request.agentId} (${provider}) starts with account "${chosen.label}"`);
       return { ...request, env: { ...restEnv, ...envForAccount(chosen) } };
     } catch (e) {
@@ -252,15 +271,38 @@ export default function contribute(server: PluginServerContext) {
     const provider = providerOfAgent(agent.provider);
     if (!provider) return;
     const s = await current();
-    const next = nextForAgent(s, provider, agent.id, await labelOf(ctx, agent.id));
+    // Accounts already at a limit are skipped; unknown usage counts as free.
+    const full = fullAccounts(await allReadings(), Date.now());
+    const labelRef = await labelOf(ctx, agent.id);
+    const next = nextForAgent(s, provider, agent.id, labelRef, full);
+    const was = resolveForAgent(s, provider, agent.id, labelRef);
     if (!next) {
-      await log(`limit hit on ${agent.id}; no account is allowed for the automatic switch`);
+      await log(`limit hit on ${agent.id}; no free account is allowed for the automatic switch`);
       return;
     }
-    await update((st) => assignAgent(st, agent.id, next.id));
+    await update((st) => {
+      const r = assignAgent(st, agent.id, next.id);
+      // Sessions opened before this version have no record yet; the history to carry is on `was`.
+      if (!r.ok || !was || st.sessions?.[agent.id]) return r;
+      return { ok: true, value: { ...r.value, sessions: { ...(r.value.sessions ?? {}), [agent.id]: was.id } } };
+    });
     const st = await current();
     const acc = findAccount(st, next.id);
-    await log(`limit hit on ${agent.id}; next session uses "${acc ? displayAccount(acc, await mode()) : next.label}"`);
+    const name = acc ? displayAccount(acc, await mode()) : next.label;
+    if (!(await continueAfterSwitch())) {
+      await log(`limit hit on ${agent.id}; next session uses "${name}"`);
+      return;
+    }
+    // Reopen the session on the new account right away (the hook above carries the history over),
+    // then ask the agent to pick up where the limit stopped it.
+    try {
+      const handle = ctx.paseo.agents.ref(agent.id);
+      await handle.reload();
+      await handle.send(CONTINUE_PROMPT);
+      await log(`limit hit on ${agent.id}; switched to "${name}" and continued`);
+    } catch (e) {
+      await log(`limit hit on ${agent.id}; switched to "${name}", but reopening the session failed: ${String(e)}`);
+    }
   });
 
   return () => {

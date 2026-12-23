@@ -4,7 +4,7 @@ import { z } from "zod";
 import { actRpc, stateRpc } from "./shared/rpc";
 import { providerOfAgent } from "./shared/env";
 import { SettingsScreen } from "./client/SettingsScreen";
-import { AgentAccountPill, DraftAccountSelect } from "./client/AccountControl";
+import { AgentAccountPill, DraftAccountSelect, switchNow } from "./client/AccountControl";
 
 export default function contribute(client: PluginClientContext) {
   const offSettings = client.addSettingsScreen({ id: "accounts", title: "Accounts", icon: "Users", Component: SettingsScreen });
@@ -35,7 +35,7 @@ export default function contribute(client: PluginClientContext) {
           text = `No account "${arg}" for this provider.`;
         } else {
           const r = await rpc(actRpc, { type: "assign", agentId: agent.id, accountId: target?.id ?? null });
-          text = r.ok ? `Account set to ${target?.label ?? "default"}. Takes effect when the session restarts.` : (r.error ?? "Failed.");
+          text = r.ok ? await switchNow(paseo, agent.id, `Account set to ${target?.label ?? "default"}`) : (r.error ?? "Failed.");
         }
       }
       await paseo.agents.ref(agent.id).timeline.append({ type: "plugin", id: `switchboard-${Date.now()}`, kind: "switchboard-note", version: 1, data: { text } });

@@ -19,7 +19,7 @@ describe("plugin imports", () => {
   it("only uses packages the Paseo host provides", () => {
     const bad: string[] = [];
     for (const f of roots.flatMap(files)) {
-      for (const m of readFileSync(f, "utf8").matchAll(/from\s+"([^".][^"]*)"/g)) {
+      for (const m of readFileSync(f, "utf8").matchAll(/^\s*(?:import|export)\b[^;]*?\bfrom\s+"([^".][^"]*)"/gms)) {
         if (!HOST.test(m[1])) bad.push(`${f}: ${m[1]}`);
       }
     }
