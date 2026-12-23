@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { applyOutcome, emptyReading, isDue, manualAllowed, parseClaudeCache, parseClaudeUsage, peakPct, type UsageReading } from "../shared/usage";
 import { claudeKeychainService, parseClaudeCredentials } from "../server/claude";
 import { accountOfAgent, badgesFor, describeReading, resetText, toneOf } from "../shared/usageView";
-import { loginUrl, screenTail, signInCommand } from "../shared/signin";
+import { loginFinished, loginUrl, screenTail, signInCommand } from "../shared/signin";
 
 const T0 = Date.parse("2026-01-01T12:00:00Z");
 const min = 60_000;
@@ -115,8 +115,8 @@ describe("sign-in command", () => {
     const acc = { id: "claude-work", provider: "claude" as const, label: "work", configDir: "/base/my accounts/claude-work", excludeFromAuto: false, lockedAsDefault: false, createdAt: "x" };
     const c = signInCommand(acc);
     expect(c.command).toBe("/usr/bin/env");
-    expect(c.args).toEqual(["CLAUDE_CONFIG_DIR=/base/my accounts/claude-work", "CLAUDE_SECURESTORAGE_CONFIG_DIR=/base/my accounts/claude-work", "claude"]);
-    expect(c.shell).toBe("env 'CLAUDE_CONFIG_DIR=/base/my accounts/claude-work' 'CLAUDE_SECURESTORAGE_CONFIG_DIR=/base/my accounts/claude-work' claude");
+    expect(c.args).toEqual(["CLAUDE_CONFIG_DIR=/base/my accounts/claude-work", "CLAUDE_SECURESTORAGE_CONFIG_DIR=/base/my accounts/claude-work", "claude", "auth", "login", "--claudeai"]);
+    expect(c.shell).toBe("env 'CLAUDE_CONFIG_DIR=/base/my accounts/claude-work' 'CLAUDE_SECURESTORAGE_CONFIG_DIR=/base/my accounts/claude-work' claude auth login --claudeai");
   });
 });
 
@@ -124,6 +124,12 @@ describe("sign-in panel", () => {
   it("finds the last login link on the screen", () => {
     expect(loginUrl(["Browser didn't open? Use the url below:", "", "https://example.com/oauth/authorize?code=true&state=abc", "Paste code here >"])).toBe("https://example.com/oauth/authorize?code=true&state=abc");
     expect(loginUrl(["no link"])).toBeNull();
+    const osc = "\u001b]8;;https://example.com/oauth/authorize?x=1\u0007https://example.com/oauth/authorize?x=1\u001b]8;;\u0007";
+    expect(loginUrl(["If the browser didn't open, visit:", osc])).toBe("https://example.com/oauth/authorize?x=1");
+  });
+  it("notices a finished login", () => {
+    expect(loginFinished(["Opening browser to sign in…", "Login successful."])).toBe(true);
+    expect(loginFinished(["Paste code here if prompted >"])).toBe(false);
   });
   it("keeps the last non-empty lines", () => {
     expect(screenTail(["a  ", "b", "", "  "], 5)).toEqual(["a", "b"]);

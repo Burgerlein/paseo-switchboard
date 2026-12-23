@@ -68,7 +68,7 @@ export function SettingsScreen({ theme }: PluginSurfaceProps) {
       try {
         if (signing) await signing.terminal.kill().catch(() => undefined);
         // Wide, so the login link is printed on one line.
-        const terminal = await paseo.terminals.create({ workspaceId: ws.id, name: "Switchboard sign-in", command: r.command, args: r.args, size: { rows: 40, cols: 400 } });
+        const terminal = await paseo.terminals.create({ workspaceId: ws.id, name: "Switchboard sign-in", command: r.command, args: r.args, size: { rows: 30, cols: 500 } });
         setSigning({ id, terminal });
         return;
       } catch {
@@ -84,12 +84,14 @@ export function SettingsScreen({ theme }: PluginSurfaceProps) {
   signingRef.current = signing;
   useEffect(() => () => { void signingRef.current?.terminal.kill().catch(() => undefined); }, []);
 
-  const finishSignIn = useCallback(async () => {
+  // Close first, then end the terminal in the background: a kill that never answers must not
+  // keep the panel open.
+  const finishSignIn = useCallback(() => {
     if (!signing) return;
-    const id = signing.id;
-    await signing.terminal.kill().catch(() => undefined);
+    const { id, terminal } = signing;
     setSigning(null);
-    await refresh(id);
+    void terminal.kill().catch(() => undefined);
+    void refresh(id).catch(() => undefined);
   }, [signing, refresh]);
 
   const run = useCallback(async (action: Action) => {
@@ -155,7 +157,7 @@ export function SettingsScreen({ theme }: PluginSurfaceProps) {
                     signIn: () => void startSignIn(a.id),
                     remove: () => void run({ type: "remove", id: a.id }),
                   }}>
-                  {signing?.id === a.id && <SignInPanel terminal={signing.terminal} theme={theme} onDone={() => void finishSignIn()} />}
+                  {signing?.id === a.id && <SignInPanel terminal={signing.terminal} theme={theme} onDone={finishSignIn} />}
                 </AccountTile>
               ))}
             </View>

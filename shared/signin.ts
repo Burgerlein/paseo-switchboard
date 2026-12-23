@@ -1,7 +1,12 @@
 import { envForAccount } from "./env";
 import type { Account } from "./types";
 
-const CLI: Record<Account["provider"], string> = { claude: "claude", codex: "codex", antigravity: "agy" };
+/** The provider's own login command: plain text output, no full-screen UI. */
+const CLI: Record<Account["provider"], string[]> = {
+  claude: ["claude", "auth", "login", "--claudeai"],
+  codex: ["codex", "login"],
+  antigravity: ["agy"],
+};
 
 function quote(v: string): string {
   return /^[A-Za-z0-9_./:@=-]+$/.test(v) ? v : `'${v.replace(/'/g, `'\\''`)}'`;
@@ -10,14 +15,20 @@ function quote(v: string): string {
 /** `/usr/bin/env VAR=… <cli>`: starts the provider CLI with the account's isolated login. */
 export function signInCommand(account: Account): { command: string; args: string[]; shell: string } {
   const env = Object.entries(envForAccount(account)).map(([k, v]) => `${k}=${v}`);
-  const args = [...env, CLI[account.provider]];
+  const args = [...env, ...CLI[account.provider]];
   return { command: "/usr/bin/env", args, shell: ["env", ...args].map(quote).join(" ") };
 }
 
 /** Login link the CLI printed (last one wins); the terminal is wide, so links do not wrap. */
 export function loginUrl(lines: readonly string[]): string | null {
-  const urls = lines.join("\n").match(/https:\/\/[^\s"'<>]+/g);
+  // Stops at control characters, so a link wrapped in an OSC 8 hyperlink sequence still works.
+  const urls = lines.join("\n").match(/https:\/\/[^\s"'<>\u0000-\u001f\u007f]+/g);
   return urls ? urls[urls.length - 1] : null;
+}
+
+/** Whether the CLI reported a finished login. */
+export function loginFinished(lines: readonly string[]): boolean {
+  return /login successful|logged in as|successfully logged in|signed in as/i.test(lines.join("\n"));
 }
 
 /** Last non-empty screen lines, trimmed on the right, for a small in-settings view. */

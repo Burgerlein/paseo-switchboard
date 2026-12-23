@@ -6,7 +6,7 @@ import type { PluginPaseoApi } from "@getpaseo/plugin/client";
 /** Handle of a terminal this plugin created (the client SDK package is not available to plugins). */
 type PaseoTerminalHandle = Awaited<ReturnType<PluginPaseoApi["terminals"]["create"]>>;
 import { ExternalLink, TextInput } from "@getpaseo/plugin/client/ui";
-import { loginUrl, screenTail } from "../shared/signin";
+import { loginFinished, loginUrl, screenTail } from "../shared/signin";
 
 /**
  * The sign-in terminal, mirrored inside the settings: screen text, a link to the login page,
@@ -24,6 +24,7 @@ export function SignInPanel({ terminal, theme, onDone }: { terminal: PaseoTermin
     return () => { alive = false; clearInterval(t); };
   }, [terminal]);
   const url = loginUrl(lines);
+  const done = loginFinished(lines);
   const key = (label: string, send: () => void) => (
     <Pressable key={label} onPress={send} style={{ paddingVertical: 6, paddingHorizontal: 10, borderRadius: 6, borderWidth: 1, borderColor: c.border }}>
       <Text style={{ color: c.foreground, fontSize: 12 }}>{label}</Text>
@@ -32,7 +33,9 @@ export function SignInPanel({ terminal, theme, onDone }: { terminal: PaseoTermin
   return (
     <View style={{ padding: 10, gap: 8, borderRadius: 8, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface1 }}>
       <Text style={{ color: c.foregroundMuted, fontSize: 12 }}>
-        Follow the CLI below: choose the login method with ↑ ↓ and Enter, open the login page, sign in with this account, then paste the code.
+        {done
+          ? "Signed in. Press Done to close."
+          : "A browser window opens the login page. Sign in there with this account (a private window avoids picking up another login). If a code is shown, paste it below."}
       </Text>
       <View style={{ padding: 8, borderRadius: 6, backgroundColor: c.surface0 }}>
         <Text selectable style={{ color: c.foreground, fontFamily: "Menlo", fontSize: 11 }}>{screenTail(lines).join("\n") || "Starting…"}</Text>
@@ -43,11 +46,8 @@ export function SignInPanel({ terminal, theme, onDone }: { terminal: PaseoTermin
         </ExternalLink>
       )}
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
-        {key("↑", () => terminal.write("\u001b[A"))}
-        {key("↓", () => terminal.write("\u001b[B"))}
         {key("Enter", () => terminal.sendKeys(["Enter"]))}
-        {key("Esc", () => terminal.sendKeys(["Escape"]))}
-        {key("/login", () => { terminal.write("/login"); terminal.sendKeys(["Enter"]); })}
+        {key("Cancel login", () => terminal.sendKeys(["C-c"]))}
       </View>
       <View style={{ flexDirection: "row", gap: 6, alignItems: "center" }}>
         <TextInput
@@ -61,7 +61,7 @@ export function SignInPanel({ terminal, theme, onDone }: { terminal: PaseoTermin
         {key("Send", () => { if (code.trim()) { terminal.write(code.trim()); terminal.sendKeys(["Enter"]); setCode(""); } })}
       </View>
       <View style={{ flexDirection: "row", gap: 6 }}>
-        {key("Done – close terminal", onDone)}
+        {key(done ? "Done" : "Close", onDone)}
       </View>
     </View>
   );
