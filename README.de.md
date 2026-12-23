@@ -45,7 +45,7 @@ Unter **Accounts** bei einem Konto *Make default* drücken. Ohne Standard nutzen
 
 - **Neuer Agent:** `SWITCHBOARD_ACCOUNT=<label>` in der Umgebung des Agenten setzen, z. B. `paseo run --env SWITCHBOARD_ACCOUNT=work ...`. Ohne Angabe gilt der Standard. Eine ausdrückliche Wahl gilt auch für Konten mit *Nicht automatisch verwenden*.
 - **Neuer Agent in der App:** Das Eingabefeld zeigt eine Auswahl *Account* (Standard plus deine Konten mit Verbrauch). Sie wird am Agenten gespeichert und beim Erstellen angewendet.
-- **Laufender Agent:** Die Konto-Pille über dem Eingabefeld drücken und ein anderes Konto wählen, oder `/account` listet die Konten, `/account <label>` wählt eines, `/account default` hebt die Wahl auf. Die Änderung gilt beim nächsten Start der Sitzung.
+- **Laufender Agent:** Die Konto-Pille über dem Eingabefeld drücken und ein anderes Konto wählen, oder `/account` listet die Konten, `/account <label>` wählt eines, `/account default` hebt die Wahl auf. Die Sitzung eines untätigen Agenten wird sofort auf dem neuen Konto neu geöffnet; ein arbeitender Agent wechselt bei seiner nächsten Sitzung.
 - **Label:** Ein Agenten-Label `switchboard.account=<label>` (z. B. `paseo run --label switchboard.account=work`) wird bei jedem Sitzungsstart gelesen, auch beim Erstellen (Paseo 0.22).
 
 ## Auto-Wechsel und Ausnahmeliste
@@ -55,7 +55,8 @@ Endet ein Zug mit einer Limit-Meldung, bekommt der Agent das nächste Konto der 
 - Konten mit *Nicht automatisch verwenden* werden nie gewählt. Bleibt kein Konto übrig, passiert nichts.
 - Das gerade erschöpfte Konto und bereits versuchte Konten werden übersprungen.
 - Das Standardkonto wird durch einen Wechsel nie geändert.
-- Das neue Konto gilt beim nächsten Start der Sitzung; eine laufende Sitzung behält ihren Prozess.
+- Mit *Continue on the new account at once* (Standard) wird die Sitzung sofort auf dem neuen Konto neu geöffnet und der Agent gebeten weiterzumachen; Claudes Gespräch wird mitgenommen, indem die Sitzungsdateien dieses Arbeitsverzeichnisses in den Ordner des neuen Kontos kopiert werden (nur fehlende oder neuere Dateien, nichts wird gelöscht). Aus: Das neue Konto gilt beim nächsten Sitzungsstart.
+- Konten, die in einem Zeitfenster bei 100 % stehen, werden übersprungen.
 
 Die Reihenfolge stellst du mit *Move up* ein; Konten ohne Platz folgen in der Reihenfolge des Anlegens. Die Funktion lässt sich im selben Bildschirm abschalten.
 
@@ -112,8 +113,7 @@ Die Einstellung gilt für Oberfläche, Protokoll, Fehlermeldungen und den Knopf 
 
 - **Claude / Codex:** Die Trennung nutzt `CLAUDE_CONFIG_DIR` (plus `CLAUDE_SECURESTORAGE_CONFIG_DIR`) und `CODEX_HOME`. Unter macOS kann Claude eine Anmeldung im Schlüsselbund halten; ob die zweite Variable sie vollständig trennt, ist hier nicht geprüft.
 - **Antigravity:** Die CLI hält standardmäßig nur eine Google-Anmeldung je Rechner (Eintrag in der Systemschlüsselverwaltung); Verzeichnisse je Konto sind ein offener Feature-Wunsch beim Hersteller. Das Plugin setzt `AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1` und ein eigenes `HOME`, einen von der Community berichteten Umweg. **Experimentell und ungeprüft;** er trennt die Konten womöglich nicht.
-- **Laufenden Agenten umstellen** gilt ab der nächsten Sitzung. Claude legt den Gesprächsverlauf im Ordner des Kontos ab; die neue Sitzung setzt das alte Gespräch deshalb womöglich nicht fort (#34).
-- **Laufende Sitzungen** lassen sich nicht umstellen; Änderungen gelten beim nächsten Sitzungsstart.
+- **Laufenden Agenten umstellen** öffnet seine Sitzung neu, wenn er gerade nicht arbeitet; ein arbeitender Agent wechselt bei seiner nächsten Sitzung. Claudes Verlauf wird für das Arbeitsverzeichnis des Agenten kopiert; Gespräche von Codex und Antigravity werden noch nicht mitgenommen.
 - **Limit-Erkennung** beruht auf dem Meldungstext und kann neue Formulierungen verpassen.
 - **Verbrauch** gibt es nur für Claude. Ist der Token eines ungenutzten Kontos abgelaufen, erneuert das Plugin ihn nicht; dann steht der letzte Wert von Claude Code da, bis das Konto benutzt oder neu angemeldet wird.
 
@@ -122,6 +122,8 @@ Die Einstellung gilt für Oberfläche, Protokoll, Fehlermeldungen und den Knopf 
 Nur mit erfundenen Konten getestet: alle Regeln zu Konten, Standard, Sperre, Ausnahmen, Reihenfolge und Wechsel (Unit-Tests); Wiederherstellung der Zustandsdatei; Datenschutz-Ausgaben; Laden des Plugins, RPC, Zustandsdatei und Umgebungsvariablen in einem getrennten Paseo-Daemon. Nicht mit echten Anmeldungen getestet: tatsächliche Trennung je Anbieter, echte Limit-Meldungen, Antigravity.
 
 **`paseo run --env` (0.2.0, Paseo 0.13.2, getrenntes Paseo-Home mit eigenem Daemon, erfundene Konten `work` und `personal`, Standard `personal`):** `paseo run --provider claude --env SWITCHBOARD_ACCOUNT=work --env SWITCHBOARD_ALLOWED=work,personal ...` **kommt** beim Erstellen im Hook `agent.session_open` unter `request.env` an. Das Plugin protokollierte den Start auf `work`, wies den Agenten fest `work` zu, speicherte die erlaubte Liste, und `accounts.public.json` zeigte die Zuweisung. Der gestartete Claude-Prozess hatte `CLAUDE_CONFIG_DIR` und `CLAUDE_SECURESTORAGE_CONFIG_DIR` auf das Verzeichnis von `work` gesetzt und keine `SWITCHBOARD_*`-Variablen; er meldete „Not logged in“, wie bei einem leeren Kontoverzeichnis erwartet. Dort nicht geprüft: ein echtes Limit mit anschließendem Wechsel, eine wieder geöffnete Sitzung, Codex und Antigravity. Wird `paseo run` aus einem Paseo-Agenten heraus aufgerufen, vorher dessen `PASEO_*`-Variablen entfernen, sonst versucht es, den Workspace des Aufrufers zu nutzen.
+
+**Wechsel in der Sitzung (Paseo 0.22.1, getrenntes Paseo-Home, erfundene Konten `a` und `b` mit erfundener Verlaufsdatei):** Nach dem Umstellen des Kontos und `reload()` wurde die Sitzung in einer halben Sekunde auf `b` neu geöffnet, und das Plugin kopierte die Sitzungsdateien des Arbeitsverzeichnisses von `a` nach `b`. Nicht geprüft: ein echtes Limit und ob Claude das kopierte Gespräch mit echtem Login tatsächlich fortsetzt.
 
 ## Fehlersuche
 

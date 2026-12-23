@@ -45,7 +45,7 @@ In **Accounts**, press *Make default* on an account. New agents of that provider
 
 - **New agent:** pass `SWITCHBOARD_ACCOUNT=<label>` in the agent's environment, e.g. `paseo run --env SWITCHBOARD_ACCOUNT=work ...`. Without it, the default is used. An explicit choice is honoured even for accounts marked *Do not use automatically*.
 - **New agent in the app:** the composer shows an *Account* choice (Default plus your accounts with their usage). It is stored on the agent and applied when it is created.
-- **Running agent:** press the account pill above the composer and pick another account, or type `/account` to list accounts, `/account <label>` to pick one, `/account default` to release. The change applies when the agent's session next starts.
+- **Running agent:** press the account pill above the composer and pick another account, or type `/account` to list accounts, `/account <label>` to pick one, `/account default` to release. An idle agent's session is reopened on the new account at once; a working agent switches at its next session.
 - **Label:** an agent label `switchboard.account=<label>` (e.g. `paseo run --label switchboard.account=work`) is read on every session open, including creation (Paseo 0.22).
 
 ## Automatic switch and the exclusion list
@@ -55,7 +55,8 @@ When a turn fails with a limit message, the agent is assigned the next account i
 - Accounts with *Do not use automatically* are never chosen. If no other account is left, nothing happens; the agent stays where it is.
 - The account that just ran out and accounts already tried are skipped.
 - The default account is never changed by a switch.
-- The new account is used when the agent's session starts again; a session that is already running keeps its process.
+- With *Continue on the new account at once* (default), the session is reopened on the new account right away and the agent is asked to continue; Claude's conversation is carried over by copying that working directory's session files into the new account's folder (missing or newer files only, nothing deleted). Off: the new account applies when the session next starts.
+- Accounts already at 100 % in a window are skipped.
 
 Order is set with *Move up* per account. Accounts not in the order follow in the order they were added. The whole feature can be turned off in the same screen.
 
@@ -112,8 +113,7 @@ The setting applies to the screen, the log, error messages and the **Copy diagno
 
 - **Claude / Codex:** isolation uses `CLAUDE_CONFIG_DIR` (plus `CLAUDE_SECURESTORAGE_CONFIG_DIR`) and `CODEX_HOME`. On macOS, Claude may keep a login in the keychain; whether the second variable fully separates it is not verified here.
 - **Antigravity:** the CLI keeps one Google login per machine by default (OS keyring entry), and per-account directories are an open feature request upstream. The plugin passes `AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1` and a private `HOME`, a workaround reported by the community. **Experimental and unverified;** it may not separate accounts.
-- **Switching a running agent** applies from its next session. Claude keeps a conversation's history in the account's folder, so the new session may not continue the old conversation (tracked in #34).
-- **Switching a running session** is not possible; changes apply when a session starts again.
+- **Switching a running agent** reopens its session when it is idle; a working agent switches at its next session. Claude's history is copied for the agent's working directory; Codex and Antigravity conversations are not carried over yet.
 - **Limit detection** relies on message text and may miss new wordings.
 - **Usage** is shown for Claude only. A login token that expired while the account was idle is not refreshed by the plugin; the screen then shows Claude Code's last cached value until the account is used or signed in again.
 
@@ -122,6 +122,8 @@ The setting applies to the screen, the log, error messages and the **Copy diagno
 Tested with made-up accounts only: all account, default, lock, exclusion, order and switch rules (unit tests); state file recovery; privacy output; plugin loading, RPC, state file and environment injection in an isolated Paseo daemon. Not tested with real logins: actual login separation per provider, real limit messages, Antigravity.
 
 **`paseo run --env` (0.2.0, Paseo 0.13.2, separate Paseo home and daemon, made-up accounts `work` and `personal`, default `personal`):** `paseo run --provider claude --env SWITCHBOARD_ACCOUNT=work --env SWITCHBOARD_ALLOWED=work,personal ...` **does** arrive in the `agent.session_open` hook under `request.env` on creation. The plugin logged the start on `work`, pinned the agent to `work`, stored the allowed list, and `accounts.public.json` showed the assignment. The spawned Claude process had `CLAUDE_CONFIG_DIR` and `CLAUDE_SECURESTORAGE_CONFIG_DIR` set to the `work` directory and no `SWITCHBOARD_*` variables; it reported "Not logged in", as expected for an empty account directory. Not checked there: a real limit and the switch that follows, a resumed session, Codex and Antigravity. If `paseo run` is called from inside a Paseo agent, unset the caller's `PASEO_*` variables first, or it tries to use the caller's workspace.
+
+**Switch inside a session (Paseo 0.22.1, separate Paseo home, made-up accounts `a` and `b` with a made-up history file):** after changing the agent's account and calling `reload()`, the session was reopened on `b` within half a second, and the plugin copied the working directory's session files from `a` to `b`. Not checked: a real usage limit, and whether Claude actually resumes the copied conversation with a real login.
 
 ## Troubleshooting
 
