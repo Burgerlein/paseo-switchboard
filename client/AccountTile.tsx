@@ -18,12 +18,24 @@ export interface TileActions {
   remove(): void;
 }
 
-function IconButton({ icon, title, color, onPress, active }: { icon: string; title: string; color: string; onPress(): void; active?: boolean }) {
+/** Icon button with a hover label (long press on touch screens); the SDK has no generic tooltip. */
+function IconButton({ icon, title, color, onPress, active, theme }: { icon: string; title: string; color: string; onPress(): void; active?: boolean; theme: PluginTheme }) {
+  const [tip, setTip] = useState(false);
+  const c = theme.colors;
   return (
-    <Pressable onPress={onPress} accessibilityLabel={title} accessibilityRole="button" hitSlop={6}
-      style={({ pressed }) => ({ padding: 6, borderRadius: 6, opacity: pressed ? 0.6 : active ? 1 : 0.8 })}>
-      <Icon name={icon} size={18} color={color} />
-    </Pressable>
+    <View style={{ position: "relative", zIndex: tip ? 20 : 0 }}>
+      <Pressable onPress={() => { setTip(false); onPress(); }} onLongPress={() => setTip(true)} onPressOut={() => setTip(false)}
+        onHoverIn={() => setTip(true)} onHoverOut={() => setTip(false)}
+        accessibilityLabel={title} accessibilityRole="button" hitSlop={6}
+        style={({ pressed }) => ({ padding: 6, borderRadius: 6, opacity: pressed ? 0.6 : active ? 1 : 0.8, backgroundColor: tip ? c.surface2 : "transparent" })}>
+        <Icon name={icon} size={18} color={color} />
+      </Pressable>
+      {tip && (
+        <View pointerEvents="none" style={{ position: "absolute", top: 34, right: 0, width: Math.ceil(title.length * 6.6) + 18, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, backgroundColor: c.surface2, borderWidth: 1, borderColor: c.border }}>
+          <Text numberOfLines={1} style={{ color: c.foreground, fontSize: 12 }}>{title}</Text>
+        </View>
+      )}
+    </View>
   );
 }
 
@@ -60,13 +72,13 @@ export function AccountTile({ account, reading, agents, theme, now, actions, chi
           {account.identity ? <Text numberOfLines={1} style={{ color: c.foregroundMuted, fontSize: 13 }}>{account.identity}</Text> : null}
         </View>
         <View style={{ flexDirection: "row" }}>
-          {actions.refresh && <IconButton icon="RefreshCw" title="Refresh usage" color={c.foregroundMuted} onPress={actions.refresh} />}
-          <IconButton icon="Star" title={account.isDefault ? "Unset default" : "Make default"} color={account.isDefault ? c.accent : c.foregroundMuted} active={account.isDefault} onPress={actions.toggleDefault} />
-          <IconButton icon={account.excludeFromAuto ? "CirclePlay" : "CirclePause"} title={account.excludeFromAuto ? "Allow automatic use" : "Do not use automatically"} color={c.foregroundMuted} onPress={actions.toggleExclude} />
-          <IconButton icon={account.lockedAsDefault ? "Lock" : "LockOpen"} title={account.lockedAsDefault ? "Allow as default" : "Never make default"} color={c.foregroundMuted} onPress={actions.toggleLock} />
-          <IconButton icon="LogIn" title="Sign in" color={c.foregroundMuted} onPress={actions.signIn} />
-          {actions.moveUp && <IconButton icon="ArrowUp" title="Earlier in switch order" color={c.foregroundMuted} onPress={actions.moveUp} />}
-          <IconButton icon="Trash2" title={confirmRemove ? "Press again to remove" : "Remove"} color={confirmRemove ? c.statusDanger : c.foregroundMuted}
+          {actions.refresh && <IconButton theme={theme} icon="RefreshCw" title="Refresh usage now" color={c.foregroundMuted} onPress={actions.refresh} />}
+          <IconButton theme={theme} icon="Star" title={account.isDefault ? "Default for new agents (press to unset)" : "Make default for new agents"} color={account.isDefault ? c.accent : c.foregroundMuted} active={account.isDefault} onPress={actions.toggleDefault} />
+          <IconButton theme={theme} icon={account.excludeFromAuto ? "CirclePlay" : "CirclePause"} title={account.excludeFromAuto ? "Manual only (press to allow automatic switch)" : "Exclude from automatic switch"} color={c.foregroundMuted} onPress={actions.toggleExclude} />
+          <IconButton theme={theme} icon={account.lockedAsDefault ? "Lock" : "LockOpen"} title={account.lockedAsDefault ? "Never default (press to allow)" : "Never make this the default"} color={c.foregroundMuted} onPress={actions.toggleLock} />
+          <IconButton theme={theme} icon="LogIn" title="Sign in with this account" color={c.foregroundMuted} onPress={actions.signIn} />
+          {actions.moveUp && <IconButton theme={theme} icon="ArrowUp" title="Move earlier in switch order" color={c.foregroundMuted} onPress={actions.moveUp} />}
+          <IconButton theme={theme} icon="Trash2" title={confirmRemove ? "Press again to remove" : "Remove account"} color={confirmRemove ? c.statusDanger : c.foregroundMuted}
             onPress={() => { if (confirmRemove) actions.remove(); else setConfirmRemove(true); }} />
         </View>
       </View>
