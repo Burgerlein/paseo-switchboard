@@ -157,7 +157,7 @@ export function SettingsScreen({ theme }: PluginSurfaceProps) {
                     signIn: () => void startSignIn(a.id),
                     remove: () => void run({ type: "remove", id: a.id }),
                   }}>
-                  {signing?.id === a.id && <SignInPanel terminal={signing.terminal} theme={theme} onDone={finishSignIn} />}
+                  {signing?.id === a.id && <SignInPanel accountId={a.id} terminal={signing.terminal} theme={theme} onDone={finishSignIn} />}
                 </AccountTile>
               ))}
             </View>

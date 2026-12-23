@@ -81,4 +81,11 @@ export const signInRpc = defineRpc({
   output: z.object({ ok: z.boolean(), error: z.string().optional(), command: z.string(), args: z.array(z.string()), shell: z.string() }),
 });
 
+/** Whether the account's own login folder holds a sign-in (asks the provider CLI; no token is read). */
+export const signInStatusRpc = defineRpc({
+  name: "switchboard.sign-in-status",
+  input: z.object({ id: z.string() }),
+  output: z.object({ known: z.boolean(), loggedIn: z.boolean(), plan: z.string().nullable() }),
+});
+
 export const diagnosticsRpc = defineRpc({ name: "switchboard.diagnostics", input: z.object({}), output: z.object({ text: z.string() }) });

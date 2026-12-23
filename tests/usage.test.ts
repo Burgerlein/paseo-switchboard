@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { applyOutcome, claudePlan, emptyReading, isDue, manualAllowed, parseClaudeCache, parseClaudeUsage, peakPct, type UsageReading } from "../shared/usage";
 import { claudeKeychainService, parseClaudeCredentials } from "../server/claude";
 import { accountOfAgent, badgesFor, describeReading, resetText, toneOf } from "../shared/usageView";
-import { loginFinished, loginUrl, screenTail, signInCommand } from "../shared/signin";
+import { loginFinished, loginUrl, parseClaudeStatus, screenTail, signInCommand } from "../shared/signin";
 
 const T0 = Date.parse("2026-01-01T12:00:00Z");
 const min = 60_000;
@@ -111,12 +111,17 @@ describe("display", () => {
 });
 
 describe("sign-in command", () => {
-  it("starts the provider CLI with the account's own login directory", () => {
+  it("starts the provider's login command with the account's own login directory and keeps the terminal open", () => {
     const acc = { id: "claude-work", provider: "claude" as const, label: "work", configDir: "/base/my accounts/claude-work", excludeFromAuto: false, lockedAsDefault: false, createdAt: "x" };
     const c = signInCommand(acc);
-    expect(c.command).toBe("/usr/bin/env");
-    expect(c.args).toEqual(["CLAUDE_CONFIG_DIR=/base/my accounts/claude-work", "CLAUDE_SECURESTORAGE_CONFIG_DIR=/base/my accounts/claude-work", "claude", "auth", "login", "--claudeai"]);
     expect(c.shell).toBe("env 'CLAUDE_CONFIG_DIR=/base/my accounts/claude-work' 'CLAUDE_SECURESTORAGE_CONFIG_DIR=/base/my accounts/claude-work' claude auth login --claudeai");
+    expect(c.command).toBe("/bin/sh");
+    expect(c.args).toEqual(["-c", `${c.shell}; echo; echo "[login command finished]"; exec sleep 86400`]);
+  });
+  it("reads claude auth status", () => {
+    expect(parseClaudeStatus(JSON.stringify({ loggedIn: true, subscriptionType: "max" }))).toEqual({ loggedIn: true, plan: "Max" });
+    expect(parseClaudeStatus(JSON.stringify({ loggedIn: false, authMethod: "none" }))).toEqual({ loggedIn: false, plan: null });
+    expect(parseClaudeStatus("not json")).toBeNull();
   });
 });
 

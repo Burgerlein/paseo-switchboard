@@ -5,9 +5,10 @@ import { join } from "node:path";
 import { envForAccount, providerOfAgent } from "./shared/env";
 import { applyAction } from "./shared/actions";
 import { buildDiagnostics, displayAccount, redact } from "./shared/privacy";
-import { actRpc, diagnosticsRpc, settings, signInRpc, stateRpc, usageRefreshRpc, usageRpc } from "./shared/rpc";
+import { actRpc, diagnosticsRpc, settings, signInRpc, signInStatusRpc, stateRpc, usageRefreshRpc, usageRpc } from "./shared/rpc";
 import { applyOutcome, emptyReading, isDue, manualAllowed, type UsageReading } from "./shared/usage";
-import { signInCommand } from "./shared/signin";
+import { parseClaudeStatus, signInCommand } from "./shared/signin";
+import { execFile } from "node:child_process";
 import { fetchClaudeUsage, readClaudeCache } from "./server/claude";
 import { loadUsage, saveUsage } from "./server/usageStore";
 import { isLimitMessage, nextForAgent, openSession } from "./shared/selection";
@@ -162,6 +163,23 @@ export default function contribute(server: PluginServerContext) {
     if (!acc) return { ok: false, error: "Account not found.", command: "", args: [], shell: "" };
     await mkdir(acc.configDir, { recursive: true, mode: 0o700 });
     return { ok: true, ...signInCommand(acc) };
+  });
+
+  server.handle(signInStatusRpc, async ({ id }) => {
+    const acc = findAccount(await current(), id);
+    if (!acc || acc.provider !== "claude") return { known: false, loggedIn: false, plan: null };
+    const text = await new Promise<string>((resolve) => {
+      execFile("claude", ["auth", "status", "--json"], { timeout: 15_000, env: { ...process.env, ...envForAccount(acc) } }, (_e, stdout) => resolve(String(stdout ?? "")));
+    });
+    const status = parseClaudeStatus(text);
+    if (!status) return { known: false, loggedIn: false, plan: null };
+    if (status.loggedIn) {
+      // Fresh sign-in: read usage right away instead of waiting for the next interval.
+      const all = await allReadings();
+      all[id] = { ...(all[id] ?? emptyReading()), attemptedAt: null, retryAt: null, failures: 0 };
+      void poll({ id });
+    }
+    return { known: true, ...status };
   });
 
   server.handle(diagnosticsRpc, async () => ({ text: buildDiagnostics(await current(), await mode(), { pluginVersion: VERSION }) }));

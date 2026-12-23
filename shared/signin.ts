@@ -16,7 +16,10 @@ function quote(v: string): string {
 export function signInCommand(account: Account): { command: string; args: string[]; shell: string } {
   const env = Object.entries(envForAccount(account)).map(([k, v]) => `${k}=${v}`);
   const args = [...env, ...CLI[account.provider]];
-  return { command: "/usr/bin/env", args, shell: ["env", ...args].map(quote).join(" ") };
+  const shell = ["env", ...args].map(quote).join(" ");
+  // Keep the terminal open after the CLI ends, so its last words stay readable in the settings.
+  const wrapped = `${shell}; echo; echo "[login command finished]"; exec sleep 86400`;
+  return { command: "/bin/sh", args: ["-c", wrapped], shell };
 }
 
 /** Login link the CLI printed (last one wins); the terminal is wide, so links do not wrap. */
@@ -26,6 +29,18 @@ export function loginUrl(lines: readonly string[]): string | null {
   // Only links that look like a sign-in page, not terms or privacy links shown on the same screen.
   const login = urls.filter((u) => /oauth|authorize|signin|sign-in|login|accounts\.google\.com|device/i.test(u));
   return login.length ? login[login.length - 1] : null;
+}
+
+/** `claude auth status --json` → signed in and plan; null when the output is not understood. */
+export function parseClaudeStatus(text: string): { loggedIn: boolean; plan: string | null } | null {
+  try {
+    const j = JSON.parse(text) as { loggedIn?: unknown; subscriptionType?: unknown };
+    if (typeof j.loggedIn !== "boolean") return null;
+    const sub = typeof j.subscriptionType === "string" ? j.subscriptionType : null;
+    return { loggedIn: j.loggedIn, plan: sub ? sub.charAt(0).toUpperCase() + sub.slice(1) : null };
+  } catch {
+    return null;
+  }
 }
 
 /** Whether the CLI reported a finished login. */
