@@ -1,0 +1,112 @@
+import { useEffect, useState, type ReactNode } from "react";
+import { Pressable, Text, View } from "react-native";
+import type { PluginTheme } from "@getpaseo/plugin";
+import { Icon } from "@getpaseo/plugin/client/ui";
+import type { SwitchboardView } from "../shared/rpc";
+import type { UsageReading } from "../shared/usage";
+import { badgesFor, describeReading, resetText, toneOf, type BadgeTone } from "../shared/usageView";
+
+type AccountItem = SwitchboardView["accounts"][number];
+
+export interface TileActions {
+  refresh?(): void;
+  toggleDefault(): void;
+  toggleExclude(): void;
+  toggleLock(): void;
+  moveUp?(): void;
+  signIn(): void;
+  remove(): void;
+}
+
+function IconButton({ icon, title, color, onPress, active }: { icon: string; title: string; color: string; onPress(): void; active?: boolean }) {
+  return (
+    <Pressable onPress={onPress} accessibilityLabel={title} accessibilityRole="button" hitSlop={6}
+      style={({ pressed }) => ({ padding: 6, borderRadius: 6, opacity: pressed ? 0.6 : active ? 1 : 0.8 })}>
+      <Icon name={icon} size={18} color={color} />
+    </Pressable>
+  );
+}
+
+/** One account as a card: header with actions, badges, usage bars and a status line. */
+export function AccountTile({ account, reading, agents, theme, now, actions, children }: {
+  account: AccountItem;
+  reading: UsageReading | undefined;
+  agents: number;
+  theme: PluginTheme;
+  now: number;
+  actions: TileActions;
+  children?: ReactNode;
+}) {
+  const c = theme.colors;
+  const badgeColor: Record<BadgeTone, string> = { accent: c.accent, muted: c.foregroundMuted, danger: c.statusDanger, warning: c.statusWarning };
+  const barColor = { ok: c.statusSuccess, warning: c.statusWarning, danger: c.statusDanger };
+  const status = reading ? describeReading(reading, now) : null;
+  const dim = account.excludeFromAuto ? 0.75 : 1;
+  // Removing needs a second press within a few seconds.
+  const [confirmRemove, setConfirmRemove] = useState(false);
+  useEffect(() => {
+    if (!confirmRemove) return;
+    const t = setTimeout(() => setConfirmRemove(false), 4_000);
+    return () => clearTimeout(t);
+  }, [confirmRemove]);
+  return (
+    <View style={{ flexGrow: 1, flexBasis: 320, minWidth: 280, padding: 16, gap: 12, borderRadius: 12, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface1 }}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+        <View style={{ width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center", backgroundColor: c.surface2 }}>
+          <Text style={{ color: c.foreground, fontSize: 16, fontWeight: "600" }}>{account.label.slice(0, 1).toUpperCase()}</Text>
+        </View>
+        <View style={{ flex: 1, opacity: dim }}>
+          <Text numberOfLines={1} style={{ color: c.foreground, fontSize: 16, fontWeight: "600" }}>{account.label}</Text>
+          {account.identity ? <Text numberOfLines={1} style={{ color: c.foregroundMuted, fontSize: 13 }}>{account.identity}</Text> : null}
+        </View>
+        <View style={{ flexDirection: "row" }}>
+          {actions.refresh && <IconButton icon="RefreshCw" title="Refresh usage" color={c.foregroundMuted} onPress={actions.refresh} />}
+          <IconButton icon="Star" title={account.isDefault ? "Unset default" : "Make default"} color={account.isDefault ? c.accent : c.foregroundMuted} active={account.isDefault} onPress={actions.toggleDefault} />
+          <IconButton icon={account.excludeFromAuto ? "CirclePlay" : "CirclePause"} title={account.excludeFromAuto ? "Allow automatic use" : "Do not use automatically"} color={c.foregroundMuted} onPress={actions.toggleExclude} />
+          <IconButton icon={account.lockedAsDefault ? "Lock" : "LockOpen"} title={account.lockedAsDefault ? "Allow as default" : "Never make default"} color={c.foregroundMuted} onPress={actions.toggleLock} />
+          <IconButton icon="LogIn" title="Sign in" color={c.foregroundMuted} onPress={actions.signIn} />
+          {actions.moveUp && <IconButton icon="ArrowUp" title="Earlier in switch order" color={c.foregroundMuted} onPress={actions.moveUp} />}
+          <IconButton icon="Trash2" title={confirmRemove ? "Press again to remove" : "Remove"} color={confirmRemove ? c.statusDanger : c.foregroundMuted}
+            onPress={() => { if (confirmRemove) actions.remove(); else setConfirmRemove(true); }} />
+        </View>
+      </View>
+
+      {(() => {
+        const badges = badgesFor(account, reading, now);
+        return badges.length ? (
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+            {badges.map((b) => (
+              <View key={b.text} style={{ paddingHorizontal: 10, paddingVertical: 3, borderRadius: 999, borderWidth: 1, borderColor: b.tone === "muted" ? c.border : badgeColor[b.tone] }}>
+                <Text style={{ color: badgeColor[b.tone], fontSize: 12, fontWeight: "500" }}>{b.text}</Text>
+              </View>
+            ))}
+          </View>
+        ) : null;
+      })()}
+
+      {reading?.windows.map((w) => (
+        <View key={w.id} style={{ gap: 6, opacity: dim }}>
+          <View style={{ flexDirection: "row", justifyContent: "space-between", gap: 8 }}>
+            <Text style={{ color: c.foreground, fontSize: 13 }}>{w.label}</Text>
+            <Text style={{ color: c.foregroundMuted, fontSize: 13 }}>
+              <Text style={{ color: c.foreground, fontWeight: "600" }}>{`${Math.round(w.usedPct)}%`}</Text>
+              {` used${w.resetsAt ? ` · ${resetText(w.resetsAt, now)}` : ""}`}
+            </Text>
+          </View>
+          <View style={{ height: 6, borderRadius: 3, backgroundColor: c.surface2, overflow: "hidden" }}>
+            <View style={{ width: `${Math.max(0, Math.min(100, w.usedPct))}%`, height: 6, borderRadius: 3, backgroundColor: barColor[toneOf(w.usedPct)] }} />
+          </View>
+        </View>
+      ))}
+
+      {children}
+
+      <View style={{ borderTopWidth: 1, borderTopColor: c.border, paddingTop: 10, gap: 4 }}>
+        <Text style={{ color: c.foregroundMuted, fontSize: 12 }}>
+          {[`${agents} ${agents === 1 ? "agent" : "agents"}`, status?.status].filter(Boolean).join(" · ")}
+        </Text>
+        {status?.hint ? <Text style={{ color: c.statusWarning, fontSize: 12 }}>{status.hint}</Text> : null}
+      </View>
+    </View>
+  );
+}

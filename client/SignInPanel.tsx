@@ -30,7 +30,7 @@ export function SignInPanel({ terminal, theme, onDone }: { terminal: PaseoTermin
     </Pressable>
   );
   return (
-    <View style={{ marginHorizontal: 16, marginVertical: 8, padding: 10, gap: 8, borderRadius: 8, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface1 }}>
+    <View style={{ padding: 10, gap: 8, borderRadius: 8, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface1 }}>
       <Text style={{ color: c.foregroundMuted, fontSize: 12 }}>
         Follow the CLI below: choose the login method with ↑ ↓ and Enter, open the login page, sign in with this account, then paste the code.
       </Text>

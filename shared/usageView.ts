@@ -26,3 +26,32 @@ export function describeReading(r: UsageReading, now: number): { status: string;
   const from = r.source === "cache" ? "Claude Code's last value" : "live";
   return { status: `Updated ${age} (${from}).`, hint: r.note };
 }
+
+export type BadgeTone = "accent" | "muted" | "danger" | "warning";
+export interface Badge { text: string; tone: BadgeTone }
+
+interface BadgeAccount { isDefault: boolean; lockedAsDefault: boolean; excludeFromAuto: boolean }
+
+/** Small labels on an account tile: role, switches and anything that needs attention. */
+export function badgesFor(a: BadgeAccount, r: UsageReading | undefined, now: number): Badge[] {
+  const out: Badge[] = [];
+  if (a.isDefault) out.push({ text: "Default", tone: "accent" });
+  if (a.lockedAsDefault) out.push({ text: "Never default", tone: "muted" });
+  if (a.excludeFromAuto) out.push({ text: "Manual only", tone: "muted" });
+  const full = r?.windows.some((w) => w.usedPct >= 100 && (!w.resetsAt || Date.parse(w.resetsAt) > now));
+  if (full) out.push({ text: "Limit reached", tone: "danger" });
+  if (r?.note && /Not signed in/.test(r.note)) out.push({ text: "Sign-in needed", tone: "warning" });
+  return out;
+}
+
+/** Account id an agent runs on (pinned, else the provider default), for counting agents per tile. */
+export function accountOfAgent(
+  view: { accounts: { id: string; provider: string; isDefault: boolean }[]; assignments: Record<string, string> },
+  provider: string | null,
+  agentId: string,
+): string | null {
+  if (!provider) return null;
+  const pinned = view.assignments[agentId];
+  if (pinned && view.accounts.some((a) => a.id === pinned && a.provider === provider)) return pinned;
+  return view.accounts.find((a) => a.provider === provider && a.isDefault)?.id ?? null;
+}

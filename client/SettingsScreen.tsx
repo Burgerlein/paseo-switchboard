@@ -1,19 +1,23 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Text, View } from "react-native";
-import { usePaseo, useRpc, useSettings, useWorkspaces, type PluginSurfaceProps } from "@getpaseo/plugin/client";
+import { useAgents, usePaseo, useRpc, useSettings, useWorkspaces, type PluginSurfaceProps } from "@getpaseo/plugin/client";
 import {
-  ScrollView, SettingsAction, SettingsCard, SettingsInput, SettingsRow, SettingsSection, SettingsSelect, SettingsSwitch,
+  ScrollView, SettingsAction, SettingsCard, SettingsSection, SettingsSelect, SettingsSwitch,
   copyText, useToast,
 } from "@getpaseo/plugin/client/ui";
 import type { Action, SwitchboardView, UsageView } from "../shared/rpc";
 import { actRpc, diagnosticsRpc, settings, signInRpc, stateRpc, usageRefreshRpc, usageRpc } from "../shared/rpc";
-import { UsageBlock } from "./Usage";
+import { AccountTile } from "./AccountTile";
+import { accountOfAgent } from "../shared/usageView";
+import { providerOfAgent } from "../shared/env";
 import { SignInPanel } from "./SignInPanel";
 import type { PluginPaseoApi } from "@getpaseo/plugin/client";
 
 /** Handle of a terminal this plugin created (the client SDK package is not available to plugins). */
 type PaseoTerminalHandle = Awaited<ReturnType<PluginPaseoApi["terminals"]["create"]>>;
 import { PROVIDERS, type Provider } from "../shared/types";
+import { Pressable } from "react-native";
+import { Icon, TextInput } from "@getpaseo/plugin/client/ui";
 
 const PROVIDER_NAMES: Record<Provider, string> = { claude: "Claude", codex: "Codex", antigravity: "Antigravity" };
 
@@ -32,7 +36,7 @@ export function SettingsScreen({ theme }: PluginSurfaceProps) {
   const getDiag = useRpc(diagnosticsRpc);
   const prefs = useSettings(settings);
   const [view, setView] = useState<SwitchboardView | null>(null);
-  const [provider, setProvider] = useState<Provider>("claude");
+  const [adding, setAdding] = useState<Provider | null>(null);
   const label = useRef("");
   const email = useRef("");
 
@@ -95,11 +99,71 @@ export function SettingsScreen({ theme }: PluginSurfaceProps) {
     return r.ok;
   }, [act, toast]);
 
+  // Agents per account: pinned ones, the rest count for the provider default.
+  const agentGroups = useAgents({
+    where: (a) => !a.background && a.status !== "closed",
+    groupBy: (a) => (view ? accountOfAgent(view, providerOfAgent(a.provider), a.id) ?? "none" : "none"),
+  });
+  const agentCount = (id: string) => agentGroups.find((g) => g.key === id)?.items.length ?? 0;
+
   if (!view) return <Text>Loading…</Text>;
+  const c = theme.colors;
   const ready = prefs.status === "ready";
 
   return (
     <ScrollView>
+      {PROVIDERS.map((p) => {
+        const list = view.accounts.filter((a) => a.provider === p);
+        return (
+          <View key={p} style={{ paddingHorizontal: 16, paddingTop: 20, gap: 12 }}>
+            <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
+              <Text style={{ color: c.foreground, fontSize: 18, fontWeight: "600" }}>{PROVIDER_NAMES[p]}</Text>
+              <Pressable onPress={() => setAdding(adding === p ? null : p)} accessibilityRole="button"
+                style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 12, paddingVertical: 7, borderRadius: 8, borderWidth: 1, borderColor: c.border }}>
+                <Icon name={adding === p ? "X" : "Plus"} size={16} color={c.foreground} />
+                <Text style={{ color: c.foreground, fontSize: 13 }}>{adding === p ? "Cancel" : "Add account"}</Text>
+              </Pressable>
+            </View>
+            {adding === p && (
+              <View style={{ gap: 8, padding: 12, borderRadius: 12, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface1 }}>
+                <TextInput placeholder="Label, e.g. work or personal" onChangeText={(t) => { label.current = t; }} autoCapitalize="none"
+                  style={{ color: c.foreground, borderWidth: 1, borderColor: c.border, borderRadius: 6, paddingHorizontal: 10, paddingVertical: 8 }} />
+                <TextInput placeholder="Address (optional, only to spot duplicates)" onChangeText={(t) => { email.current = t; }} autoCapitalize="none"
+                  style={{ color: c.foreground, borderWidth: 1, borderColor: c.border, borderRadius: 6, paddingHorizontal: 10, paddingVertical: 8 }} />
+                <Pressable accessibilityRole="button" onPress={() => void run({ type: "add", provider: p, label: label.current, email: email.current || undefined }).then((ok) => { if (ok) { setAdding(null); label.current = ""; email.current = ""; } })}
+                  style={{ alignSelf: "flex-start", paddingHorizontal: 14, paddingVertical: 8, borderRadius: 8, backgroundColor: c.accent }}>
+                  <Text style={{ color: c.accentForeground, fontSize: 13, fontWeight: "600" }}>Add, then press the sign-in icon</Text>
+                </Pressable>
+              </View>
+            )}
+            {list.length === 0 && !adding && (
+              <Text style={{ color: c.foregroundMuted, fontSize: 13 }}>No accounts. Agents use the provider's own login.</Text>
+            )}
+            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
+              {list.map((a, i) => (
+                <AccountTile key={a.id} account={a} reading={usage?.readings[a.id]} agents={agentCount(a.id)} theme={theme} now={now}
+                  actions={{
+                    refresh: p === "claude" ? () => void refresh(a.id) : undefined,
+                    toggleDefault: () => void run({ type: "setDefault", provider: p, id: a.isDefault ? null : a.id }),
+                    toggleExclude: () => void run({ type: "exclude", id: a.id, value: !a.excludeFromAuto }),
+                    toggleLock: () => void run({ type: "lock", id: a.id, value: !a.lockedAsDefault }),
+                    moveUp: i > 0 ? () => {
+                      const ids = list.map((x) => x.id);
+                      [ids[i - 1], ids[i]] = [ids[i], ids[i - 1]];
+                      void run({ type: "order", provider: p, ids });
+                    } : undefined,
+                    signIn: () => void startSignIn(a.id),
+                    remove: () => void run({ type: "remove", id: a.id }),
+                  }}>
+                  {signing?.id === a.id && <SignInPanel terminal={signing.terminal} theme={theme} onDone={() => void finishSignIn()} />}
+                </AccountTile>
+              ))}
+            </View>
+          </View>
+        );
+      })}
+
+      <View style={{ height: 12 }} />
       <SettingsSection title="Privacy">
         <SettingsCard>
           <SettingsSelect
@@ -148,51 +212,6 @@ export function SettingsScreen({ theme }: PluginSurfaceProps) {
             onValueChange={(v) => ready && void prefs.save({ ...prefs.values, usageInterval: v }, prefs.revision)}
           />
           <SettingsAction label="All accounts" actionLabel="Refresh now" onPress={() => void refresh()} />
-        </SettingsCard>
-      </SettingsSection>
-
-      {PROVIDERS.map((p) => {
-        const list = view.accounts.filter((a) => a.provider === p);
-        return (
-          <SettingsSection key={p} title={PROVIDER_NAMES[p]}>
-            <SettingsCard>
-              {list.length === 0 && <SettingsRow label="No accounts" hint="Agents use the provider's own login." />}
-              {list.map((a) => (
-                <View key={a.id}>
-                  <SettingsRow label={a.isDefault ? `${a.label} (default)` : a.label} hint={a.identity || undefined} />
-                  {usage?.readings[a.id] && <UsageBlock reading={usage.readings[a.id]} theme={theme} now={now} />}
-                  {p === "claude" && <SettingsAction label="Usage" actionLabel="Refresh" onPress={() => void refresh(a.id)} />}
-                  <SettingsAction label="Sign in" hint="Runs the CLI with this account's own login folder, right here." actionLabel={signing?.id === a.id ? "Restart" : "Sign in"}
-                    onPress={() => void startSignIn(a.id)} />
-                  {signing?.id === a.id && <SignInPanel terminal={signing.terminal} theme={theme} onDone={() => void finishSignIn()} />}
-                  <SettingsAction label="Default" actionLabel={a.isDefault ? "Unset default" : "Make default"} disabled={a.lockedAsDefault && !a.isDefault}
-                    onPress={() => void run({ type: "setDefault", provider: p, id: a.isDefault ? null : a.id })} />
-                  <SettingsSwitch label="Do not use automatically" hint="Only used when you pick it for an agent."
-                    value={a.excludeFromAuto} onValueChange={(value) => void run({ type: "exclude", id: a.id, value })} />
-                  <SettingsSwitch label="Lock as default" hint="Cannot become the default by accident."
-                    value={a.lockedAsDefault} onValueChange={(value) => void run({ type: "lock", id: a.id, value })} />
-                  <SettingsAction label="Switch order" actionLabel="Move up"
-                    onPress={() => {
-                      const ids = list.map((x) => x.id);
-                      const i = ids.indexOf(a.id);
-                      if (i > 0) { [ids[i - 1], ids[i]] = [ids[i], ids[i - 1]]; void run({ type: "order", provider: p, ids }); }
-                    }} />
-                  <SettingsAction label="Remove" actionLabel="Remove" onPress={() => void run({ type: "remove", id: a.id })} />
-                </View>
-              ))}
-            </SettingsCard>
-          </SettingsSection>
-        );
-      })}
-
-      <SettingsSection title="Add account">
-        <SettingsCard>
-          <SettingsSelect<Provider> label="Provider" value={provider} options={PROVIDERS.map((p) => ({ label: PROVIDER_NAMES[p], value: p }))} onValueChange={setProvider} />
-          <SettingsInput label="Label" hint="For example work or personal." placeholder="work" onChangeText={(t) => { label.current = t; }} />
-          <SettingsInput label="Address (optional)" hint="Only used to spot duplicate accounts and, if you allow it, to display. Never logged." placeholder="user@example.com" onChangeText={(t) => { email.current = t; }} />
-          <SettingsAction label="Add" actionLabel="Add account"
-            onPress={() => void run({ type: "add", provider, label: label.current, email: email.current || undefined })} />
-          <SettingsRow label="Next step" hint="After adding, press Sign in at the account and log in with that account." />
         </SettingsCard>
       </SettingsSection>
 

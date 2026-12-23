@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { applyOutcome, emptyReading, isDue, manualAllowed, parseClaudeCache, parseClaudeUsage, peakPct, type UsageReading } from "../shared/usage";
 import { claudeKeychainService, parseClaudeCredentials } from "../server/claude";
-import { describeReading, resetText, toneOf } from "../shared/usageView";
+import { accountOfAgent, badgesFor, describeReading, resetText, toneOf } from "../shared/usageView";
 import { loginUrl, screenTail, signInCommand } from "../shared/signin";
 
 const T0 = Date.parse("2026-01-01T12:00:00Z");
@@ -128,5 +128,21 @@ describe("sign-in panel", () => {
   it("keeps the last non-empty lines", () => {
     expect(screenTail(["a  ", "b", "", "  "], 5)).toEqual(["a", "b"]);
     expect(screenTail(["1", "2", "3"], 2)).toEqual(["2", "3"]);
+  });
+});
+
+describe("account tiles", () => {
+  const acc = { isDefault: true, lockedAsDefault: false, excludeFromAuto: true };
+  it("shows role, switches and problems as badges", () => {
+    const full = { ...emptyReading(), windows: [{ id: "seven_day", label: "Weekly", usedPct: 100, resetsAt: "2026-01-02T00:00:00Z" }], note: "Not signed in, or the login expired." };
+    expect(badgesFor(acc, full, T0).map((b) => b.text)).toEqual(["Default", "Manual only", "Limit reached", "Sign-in needed"]);
+    expect(badgesFor({ ...acc, isDefault: false, excludeFromAuto: false }, undefined, T0)).toEqual([]);
+  });
+  it("counts agents on their pinned account, else on the default", () => {
+    const view = { accounts: [{ id: "claude-a", provider: "claude", isDefault: true }, { id: "claude-b", provider: "claude", isDefault: false }], assignments: { x: "claude-b" } };
+    expect(accountOfAgent(view, "claude", "x")).toBe("claude-b");
+    expect(accountOfAgent(view, "claude", "y")).toBe("claude-a");
+    expect(accountOfAgent(view, "codex", "y")).toBeNull();
+    expect(accountOfAgent(view, null, "y")).toBeNull();
   });
 });
