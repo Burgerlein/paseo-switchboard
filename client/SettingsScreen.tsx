@@ -9,7 +9,10 @@ import type { Action, SwitchboardView, UsageView } from "../shared/rpc";
 import { actRpc, diagnosticsRpc, settings, signInRpc, stateRpc, usageRefreshRpc, usageRpc } from "../shared/rpc";
 import { UsageBlock } from "./Usage";
 import { SignInPanel } from "./SignInPanel";
-import type { PaseoTerminalHandle } from "@getpaseo/client";
+import type { PluginPaseoApi } from "@getpaseo/plugin/client";
+
+/** Handle of a terminal this plugin created (the client SDK package is not available to plugins). */
+type PaseoTerminalHandle = Awaited<ReturnType<PluginPaseoApi["terminals"]["create"]>>;
 import { PROVIDERS, type Provider } from "../shared/types";
 
 const PROVIDER_NAMES: Record<Provider, string> = { claude: "Claude", codex: "Codex", antigravity: "Antigravity" };

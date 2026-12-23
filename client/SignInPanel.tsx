@@ -1,7 +1,10 @@
 import { useEffect, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import type { PluginTheme } from "@getpaseo/plugin";
-import type { PaseoTerminalHandle } from "@getpaseo/client";
+import type { PluginPaseoApi } from "@getpaseo/plugin/client";
+
+/** Handle of a terminal this plugin created (the client SDK package is not available to plugins). */
+type PaseoTerminalHandle = Awaited<ReturnType<PluginPaseoApi["terminals"]["create"]>>;
 import { ExternalLink, TextInput } from "@getpaseo/plugin/client/ui";
 import { loginUrl, screenTail } from "../shared/signin";
 
