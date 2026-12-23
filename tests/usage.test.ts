@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { applyOutcome, claudePlan, emptyReading, isDue, manualAllowed, parseClaudeCache, parseClaudeUsage, peakPct, type UsageReading } from "../shared/usage";
 import { claudeKeychainService, parseClaudeCredentials } from "../server/claude";
 import { accountOfAgent, badgesFor, describeReading, resetText, toneOf } from "../shared/usageView";
-import { loginFinished, loginUrl, parseClaudeStatus, screenTail, signInCommand } from "../shared/signin";
+import { loginFinished, loginUrl, parseClaudeStatus, parseSignInStatus, screenTail, signInCommand } from "../shared/signin";
 
 const T0 = Date.parse("2026-01-01T12:00:00Z");
 const min = 60_000;
@@ -173,5 +173,21 @@ describe("plan", () => {
     expect(parseClaudeCredentials(json)).toMatchObject({ subscriptionType: "pro", rateLimitTier: "default_claude_ai" });
     const r = { ...emptyReading(), plan: "Max 20x" };
     expect(badgesFor({ isDefault: true, lockedAsDefault: false, excludeFromAuto: false }, r, T0).map((b) => b.text)).toEqual(["Default", "Max 20x"]);
+  });
+});
+
+describe("sign-in status per provider", () => {
+  it("reads codex and antigravity answers", () => {
+    expect(parseSignInStatus("codex", 0, "Not logged in")).toEqual({ loggedIn: false, plan: null });
+    expect(parseSignInStatus("codex", 0, "Logged in using ChatGPT")).toEqual({ loggedIn: true, plan: null });
+    expect(parseSignInStatus("antigravity", 1, "Error: Please sign in to view available models.")).toEqual({ loggedIn: false, plan: null });
+    expect(parseSignInStatus("antigravity", 0, "gemini-x")).toEqual({ loggedIn: true, plan: null });
+    expect(parseSignInStatus("antigravity", 1, "network down")).toBeNull();
+  });
+  it("shows the CLI's answer as a badge", () => {
+    const a = { isDefault: false, lockedAsDefault: false, excludeFromAuto: false };
+    expect(badgesFor(a, undefined, T0, true).map((b) => b.text)).toEqual(["Signed in"]);
+    expect(badgesFor(a, undefined, T0, false).map((b) => b.text)).toEqual(["Sign-in needed"]);
+    expect(badgesFor(a, { ...emptyReading(), note: "Not signed in, or the login expired." }, T0, true).map((b) => b.text)).toEqual(["Signed in"]);
   });
 });

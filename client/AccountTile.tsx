@@ -41,17 +41,19 @@ function IconButton({ icon, title, color, onPress, active, theme }: { icon: stri
 }
 
 /** One account as a card: header with actions, badges, usage bars and a status line. */
-export function AccountTile({ account, reading, agents, theme, now, actions, children }: {
+export function AccountTile({ account, reading, agents, signedIn, theme, now, actions, children }: {
   account: AccountItem;
   reading: UsageReading | undefined;
   agents: number;
+  /** From the provider CLI; undefined while unknown. */
+  signedIn?: boolean | null;
   theme: PluginTheme;
   now: number;
   actions: TileActions;
   children?: ReactNode;
 }) {
   const c = theme.colors;
-  const badgeColor: Record<BadgeTone, string> = { accent: c.accent, muted: c.foregroundMuted, danger: c.statusDanger, warning: c.statusWarning };
+  const badgeColor: Record<BadgeTone, string> = { accent: c.accent, muted: c.foregroundMuted, danger: c.statusDanger, warning: c.statusWarning, success: c.statusSuccess };
   const barColor = { ok: c.statusSuccess, warning: c.statusWarning, danger: c.statusDanger };
   const status = reading ? describeReading(reading, now) : null;
   const dim = account.excludeFromAuto ? 0.75 : 1;
@@ -85,7 +87,7 @@ export function AccountTile({ account, reading, agents, theme, now, actions, chi
       </View>
 
       {(() => {
-        const badges = badgesFor(account, reading, now);
+        const badges = badgesFor(account, reading, now, signedIn);
         return badges.length ? (
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
             {badges.map((b) => (

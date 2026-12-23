@@ -6,7 +6,7 @@ import {
   copyText, useToast,
 } from "@getpaseo/plugin/client/ui";
 import type { Action, SwitchboardView, UsageView } from "../shared/rpc";
-import { actRpc, diagnosticsRpc, settings, signInRpc, stateRpc, usageRefreshRpc, usageRpc } from "../shared/rpc";
+import { actRpc, diagnosticsRpc, settings, signInRpc, signInStatusRpc, stateRpc, usageRefreshRpc, usageRpc } from "../shared/rpc";
 import { AccountTile } from "./AccountTile";
 import { accountOfAgent } from "../shared/usageView";
 import { providerOfAgent } from "../shared/env";
@@ -36,6 +36,24 @@ export function SettingsScreen({ theme }: PluginSurfaceProps) {
   const getDiag = useRpc(diagnosticsRpc);
   const prefs = useSettings(settings);
   const [view, setView] = useState<SwitchboardView | null>(null);
+  const signInStatus = useRpc(signInStatusRpc);
+  const [signedIn, setSignedIn] = useState<Record<string, boolean | null>>({});
+  /** Asks the provider CLI; returns null when its answer is not understood. */
+  const checkSignIn = useCallback(async (id: string) => {
+    const r = await signInStatus({ id }).catch(() => null);
+    const value = r?.known ? r.loggedIn : null;
+    setSignedIn((m) => ({ ...m, [id]: value }));
+    return value;
+  }, [signInStatus]);
+  // Once per opening: one account after the other.
+  const checkedFor = useRef("");
+  useEffect(() => {
+    const ids = view?.accounts.map((a) => a.id) ?? [];
+    const key = ids.join(",");
+    if (!ids.length || checkedFor.current === key) return;
+    checkedFor.current = key;
+    void (async () => { for (const id of ids) await checkSignIn(id); })();
+  }, [view, checkSignIn]);
   const [adding, setAdding] = useState<Provider | null>(null);
   const label = useRef("");
   const email = useRef("");
@@ -92,7 +110,12 @@ export function SettingsScreen({ theme }: PluginSurfaceProps) {
     setSigning(null);
     void terminal.kill().catch(() => undefined);
     void refresh(id).catch(() => undefined);
-  }, [signing, refresh]);
+    const name = view?.accounts.find((a) => a.id === id)?.label ?? "Account";
+    void checkSignIn(id).then((ok) => {
+      if (ok === true) toast.show(`${name} is signed in.`);
+      else if (ok === false) toast.show(`${name} is not signed in. Try Sign in again.`, { variant: "error" });
+    });
+  }, [signing, refresh, checkSignIn, view, toast]);
 
   const run = useCallback(async (action: Action) => {
     const r = await act(action);
@@ -143,7 +166,7 @@ export function SettingsScreen({ theme }: PluginSurfaceProps) {
             )}
             <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
               {list.map((a, i) => (
-                <AccountTile key={a.id} account={a} reading={usage?.readings[a.id]} agents={agentCount(a.id)} theme={theme} now={now}
+                <AccountTile key={a.id} account={a} reading={usage?.readings[a.id]} agents={agentCount(a.id)} signedIn={signedIn[a.id]} theme={theme} now={now}
                   actions={{
                     refresh: p === "claude" ? () => void refresh(a.id) : undefined,
                     toggleDefault: () => void run({ type: "setDefault", provider: p, id: a.isDefault ? null : a.id }),

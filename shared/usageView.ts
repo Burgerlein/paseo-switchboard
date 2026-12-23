@@ -27,13 +27,13 @@ export function describeReading(r: UsageReading, now: number): { status: string;
   return { status: `Updated ${age} (${from}).`, hint: r.note };
 }
 
-export type BadgeTone = "accent" | "muted" | "danger" | "warning";
+export type BadgeTone = "accent" | "muted" | "danger" | "warning" | "success";
 export interface Badge { text: string; tone: BadgeTone }
 
 interface BadgeAccount { isDefault: boolean; lockedAsDefault: boolean; excludeFromAuto: boolean }
 
 /** Small labels on an account tile: role, switches and anything that needs attention. */
-export function badgesFor(a: BadgeAccount, r: UsageReading | undefined, now: number): Badge[] {
+export function badgesFor(a: BadgeAccount, r: UsageReading | undefined, now: number, signedIn?: boolean | null): Badge[] {
   const out: Badge[] = [];
   if (a.isDefault) out.push({ text: "Default", tone: "accent" });
   if (r?.plan) out.push({ text: r.plan, tone: "muted" });
@@ -41,7 +41,9 @@ export function badgesFor(a: BadgeAccount, r: UsageReading | undefined, now: num
   if (a.excludeFromAuto) out.push({ text: "Manual only", tone: "muted" });
   const full = r?.windows.some((w) => w.usedPct >= 100 && (!w.resetsAt || Date.parse(w.resetsAt) > now));
   if (full) out.push({ text: "Limit reached", tone: "danger" });
-  if (r?.note && /Not signed in/.test(r.note)) out.push({ text: "Sign-in needed", tone: "warning" });
+  // The CLI's own answer wins; without one, a usage read that found no login says the same.
+  if (signedIn === false || (signedIn == null && r?.note && /Not signed in/.test(r.note))) out.push({ text: "Sign-in needed", tone: "warning" });
+  else if (signedIn === true) out.push({ text: "Signed in", tone: "success" });
   return out;
 }
 

@@ -7,7 +7,7 @@ import { applyAction } from "./shared/actions";
 import { buildDiagnostics, displayAccount, redact } from "./shared/privacy";
 import { actRpc, diagnosticsRpc, settings, signInRpc, signInStatusRpc, stateRpc, usageRefreshRpc, usageRpc } from "./shared/rpc";
 import { applyOutcome, emptyReading, isDue, manualAllowed, type UsageReading } from "./shared/usage";
-import { parseClaudeStatus, signInCommand } from "./shared/signin";
+import { parseSignInStatus, signInCommand, STATUS_COMMAND } from "./shared/signin";
 import { execFile } from "node:child_process";
 import { fetchClaudeUsage, readClaudeCache } from "./server/claude";
 import { loadUsage, saveUsage } from "./server/usageStore";
@@ -167,13 +167,18 @@ export default function contribute(server: PluginServerContext) {
 
   server.handle(signInStatusRpc, async ({ id }) => {
     const acc = findAccount(await current(), id);
-    if (!acc || acc.provider !== "claude") return { known: false, loggedIn: false, plan: null };
-    const text = await new Promise<string>((resolve) => {
-      execFile("claude", ["auth", "status", "--json"], { timeout: 15_000, env: { ...process.env, ...envForAccount(acc) } }, (_e, stdout) => resolve(String(stdout ?? "")));
+    if (!acc) return { known: false, loggedIn: false, plan: null };
+    const [cmd, ...args] = STATUS_COMMAND[acc.provider];
+    await mkdir(acc.configDir, { recursive: true, mode: 0o700 });
+    const { code, text } = await new Promise<{ code: number | null; text: string }>((resolve) => {
+      execFile(cmd, args, { timeout: 30_000, cwd: acc.configDir, env: { ...process.env, ...envForAccount(acc) } }, (e, stdout, stderr) => {
+        const exit = e ? ((e as { code?: unknown }).code as number | undefined) ?? 1 : 0;
+        resolve({ code: typeof exit === "number" ? exit : 1, text: `${stdout ?? ""}\n${stderr ?? ""}` });
+      });
     });
-    const status = parseClaudeStatus(text);
+    const status = parseSignInStatus(acc.provider, code, text);
     if (!status) return { known: false, loggedIn: false, plan: null };
-    if (status.loggedIn) {
+    if (status.loggedIn && acc.provider === "claude") {
       // Fresh sign-in: read usage right away instead of waiting for the next interval.
       const all = await allReadings();
       all[id] = { ...(all[id] ?? emptyReading()), attemptedAt: null, retryAt: null, failures: 0 };

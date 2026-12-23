@@ -43,6 +43,27 @@ export function parseClaudeStatus(text: string): { loggedIn: boolean; plan: stri
   }
 }
 
+/** Command that tells whether an account's folder holds a sign-in, per provider. */
+export const STATUS_COMMAND: Record<Account["provider"], string[]> = {
+  claude: ["claude", "auth", "status", "--json"],
+  codex: ["codex", "login", "status"],
+  // No status command; listing models only works when signed in.
+  antigravity: ["agy", "models"],
+};
+
+/** Signed in, signed out, or null when the output says neither. Never returns the address. */
+export function parseSignInStatus(provider: Account["provider"], exitCode: number | null, text: string): { loggedIn: boolean; plan: string | null } | null {
+  if (provider === "claude") return parseClaudeStatus(text);
+  if (provider === "codex") {
+    if (/not logged in/i.test(text)) return { loggedIn: false, plan: null };
+    if (/logged in/i.test(text)) return { loggedIn: true, plan: null };
+    return null;
+  }
+  if (exitCode === 0) return { loggedIn: true, plan: null };
+  if (/sign in|log in|signed out|not signed/i.test(text)) return { loggedIn: false, plan: null };
+  return null;
+}
+
 /** Whether the CLI reported a finished login. */
 export function loginFinished(lines: readonly string[]): boolean {
   return /login successful|logged in as|successfully logged in|signed in as/i.test(lines.join("\n"));
