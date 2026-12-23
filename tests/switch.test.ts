@@ -124,3 +124,12 @@ describe("finding a conversation in another account", () => {
     expect(await carryFromAccounts([a, b], target, cwd)).toBe(0);
   });
 });
+
+describe("which window a limit notice means", () => {
+  const r = { ...emptyReading(), windows: [{ id: "five_hour", label: "5-hour", usedPct: 13, resetsAt: null }, { id: "seven_day", label: "Weekly", usedPct: 60, resetsAt: null }] };
+  it("marks the window the notice names, not the fullest one", () => {
+    expect(markLimited(r, T0, "You've hit your 5-hour limit · resets 6:30pm").windows.map((w) => w.usedPct)).toEqual([100, 60]);
+    expect(markLimited(r, T0, "You've hit your weekly limit").windows.map((w) => w.usedPct)).toEqual([13, 100]);
+    expect(markLimited(r, T0, "usage limit reached").windows.map((w) => w.usedPct)).toEqual([13, 100]);
+  });
+});

@@ -191,3 +191,15 @@ describe("sign-in status per provider", () => {
     expect(badgesFor(a, { ...emptyReading(), note: "Not signed in, or the login expired." }, T0, true).map((b) => b.text)).toEqual(["Signed in"]);
   });
 });
+
+describe("more weekly windows", () => {
+  it("adds per-model weekly windows by key and from the limits list", () => {
+    const w = parseClaudeUsage({
+      five_hour: { utilization: 14, resets_at: null },
+      seven_day: { utilization: 60, resets_at: null },
+      seven_day_fable: { utilization: 1, resets_at: null },
+      limits: [{ kind: "weekly_scoped", percent: 5, resets_at: null, scope: { model: { display_name: "Opus" } } }, { kind: "other", percent: 50 }],
+    });
+    expect(w.map((x) => `${x.label} ${x.usedPct}`)).toEqual(["5-hour 14", "Weekly 60", "Weekly · Fable 1", "Weekly · Opus 5"]);
+  });
+});

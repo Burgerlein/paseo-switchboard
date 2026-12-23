@@ -49,10 +49,29 @@ export function parseClaudeUsage(body: unknown): UsageWindow[] {
   if (!body || typeof body !== "object") return [];
   const rec = body as Record<string, unknown>;
   const out: UsageWindow[] = [];
+  const add = (id: string, label: string, pct: unknown, reset: unknown) => {
+    if (typeof pct === "number" && Number.isFinite(pct) && !out.some((w) => w.id === id || w.label === label)) {
+      out.push({ id, label, usedPct: pct, resetsAt: isoOrNull(reset) });
+    }
+  };
   for (const [key, label] of CLAUDE_WINDOWS) {
     const w = rec[key] as { utilization?: unknown; resets_at?: unknown } | null | undefined;
-    if (w && typeof w.utilization === "number" && Number.isFinite(w.utilization)) {
-      out.push({ id: key, label, usedPct: w.utilization, resetsAt: isoOrNull(w.resets_at) });
+    if (w) add(key, label, w.utilization, w.resets_at);
+  }
+  // Other per-model weekly windows (e.g. seven_day_fable), named after their key.
+  for (const [key, value] of Object.entries(rec)) {
+    if (!key.startsWith("seven_day_") || CLAUDE_WINDOWS.some(([k]) => k === key)) continue;
+    const w = value as { utilization?: unknown; resets_at?: unknown } | null;
+    const name = key.slice("seven_day_".length).replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+    if (w) add(key, `Weekly · ${name}`, w.utilization, w.resets_at);
+  }
+  // Newer answers list model-scoped weekly limits separately.
+  if (Array.isArray(rec.limits)) {
+    for (const l of rec.limits as Array<Record<string, unknown>>) {
+      if (l?.kind !== "weekly_scoped") continue;
+      const scope = l.scope as { model?: { display_name?: unknown }; surface?: { display_name?: unknown } } | undefined;
+      const name = scope?.model?.display_name ?? scope?.surface?.display_name;
+      if (typeof name === "string" && name) add(`weekly_${name.toLowerCase().replace(/[^a-z0-9]+/g, "_")}`, `Weekly · ${name}`, l.percent, l.resets_at);
     }
   }
   return out;
@@ -156,13 +175,18 @@ export function applyOutcome(
  * After a limit notice: the fullest window counts as 100 % until its reset, even when the last
  * reading was lower (readings lag behind). Unknown usage gets one window marked full.
  */
-export function markLimited(r: UsageReading | undefined, now: number): UsageReading {
+export function markLimited(r: UsageReading | undefined, now: number, message = ""): UsageReading {
   const base = r ?? emptyReading();
   if (!base.windows.length) {
     return { ...base, windows: [{ id: "limit", label: "Limit", usedPct: 100, resetsAt: new Date(now + 5 * 3_600_000).toISOString() }] };
   }
-  let top = 0;
-  base.windows.forEach((w, i) => { if (w.usedPct > base.windows[top].usedPct) top = i; });
+  // The notice names the window ("5-hour limit", "weekly limit"); only without a name, take the fullest.
+  const named = /5[- ]?hour|five[- ]hour|session/i.test(message) ? "5-hour" : /weekly|7[- ]?day/i.test(message) ? "Weekly" : null;
+  let top = named ? base.windows.findIndex((w) => w.label === named) : -1;
+  if (top < 0) {
+    top = 0;
+    base.windows.forEach((w, i) => { if (w.usedPct > base.windows[top].usedPct) top = i; });
+  }
   return { ...base, windows: base.windows.map((w, i) => (i === top ? { ...w, usedPct: Math.max(100, w.usedPct) } : w)) };
 }
 

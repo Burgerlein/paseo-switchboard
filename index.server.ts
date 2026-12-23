@@ -350,11 +350,14 @@ export default function contribute(server: PluginServerContext) {
     stoppedAtLimit.add(agent.id);
     const s = await current();
     const labelRef = await labelOf(ctx, agent.id);
-    const was = resolveForAgent(s, provider, agent.id, labelRef);
+    // The limit belongs to the account the session really runs on, which may differ from the one
+    // assigned since (a switch applies when the session reopens).
+    const runningId = s.sessions?.[agent.id];
+    const was = (runningId ? findAccount(s, runningId) : undefined) ?? resolveForAgent(s, provider, agent.id, labelRef);
     // The account that hit the limit counts as full until its reset, even if the last reading lagged.
     if (was) {
       const all = await allReadings();
-      all[was.id] = markLimited(all[was.id], Date.now());
+      all[was.id] = markLimited(all[was.id], Date.now(), outcome.error.message);
       await saveUsage(dir, all).catch(() => undefined);
     }
     await log(`limit hit on ${agent.id} (account "${was?.label ?? "provider login"}")`);
