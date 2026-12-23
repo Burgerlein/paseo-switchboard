@@ -5,7 +5,7 @@ import type { Account } from "./types";
 const CLI: Record<Account["provider"], string[]> = {
   claude: ["claude", "auth", "login", "--claudeai"],
   codex: ["codex", "login"],
-  antigravity: ["agy"],
+  antigravity: ["agy", "login"],
 };
 
 function quote(v: string): string {
@@ -22,8 +22,10 @@ export function signInCommand(account: Account): { command: string; args: string
 /** Login link the CLI printed (last one wins); the terminal is wide, so links do not wrap. */
 export function loginUrl(lines: readonly string[]): string | null {
   // Stops at control characters, so a link wrapped in an OSC 8 hyperlink sequence still works.
-  const urls = lines.join("\n").match(/https:\/\/[^\s"'<>\u0000-\u001f\u007f]+/g);
-  return urls ? urls[urls.length - 1] : null;
+  const urls = lines.join("\n").match(/https:\/\/[^\s"'<>\u0000-\u001f\u007f]+/g) ?? [];
+  // Only links that look like a sign-in page, not terms or privacy links shown on the same screen.
+  const login = urls.filter((u) => /oauth|authorize|signin|sign-in|login|accounts\.google\.com|device/i.test(u));
+  return login.length ? login[login.length - 1] : null;
 }
 
 /** Whether the CLI reported a finished login. */

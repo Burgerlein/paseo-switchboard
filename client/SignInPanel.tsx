@@ -35,17 +35,23 @@ export function SignInPanel({ terminal, theme, onDone }: { terminal: PaseoTermin
       <Text style={{ color: c.foregroundMuted, fontSize: 12 }}>
         {done
           ? "Signed in. Press Done to close."
-          : "A browser window opens the login page. Sign in there with this account (a private window avoids picking up another login). If a code is shown, paste it below."}
+          : "A browser window opens the login page. Sign in there with this account (a private window avoids picking up another login). If a code is shown, paste it below. Use the keys for any questions the CLI asks first."}
       </Text>
       <View style={{ padding: 8, borderRadius: 6, backgroundColor: c.surface0 }}>
         <Text selectable style={{ color: c.foreground, fontFamily: "Menlo", fontSize: 11 }}>{screenTail(lines).join("\n") || "Starting…"}</Text>
       </View>
       {url && (
         <ExternalLink href={url} accessibilityLabel="Open the login page">
-          <Text style={{ color: c.accent, fontSize: 13 }}>Open the login page ↗</Text>
+          <Text style={{ color: c.accent, fontSize: 13 }}>Open the login page</Text>
         </ExternalLink>
       )}
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+        {key("↑", () => terminal.write("\u001b[A"))}
+        {key("↓", () => terminal.write("\u001b[B"))}
+        {key("←", () => terminal.write("\u001b[D"))}
+        {key("→", () => terminal.write("\u001b[C"))}
+        {key("Tab", () => terminal.sendKeys(["Tab"]))}
+        {key("Space", () => terminal.sendKeys(["Space"]))}
         {key("Enter", () => terminal.sendKeys(["Enter"]))}
         {key("Cancel login", () => terminal.sendKeys(["C-c"]))}
       </View>

@@ -124,6 +124,7 @@ describe("sign-in panel", () => {
   it("finds the last login link on the screen", () => {
     expect(loginUrl(["Browser didn't open? Use the url below:", "", "https://example.com/oauth/authorize?code=true&state=abc", "Paste code here >"])).toBe("https://example.com/oauth/authorize?code=true&state=abc");
     expect(loginUrl(["no link"])).toBeNull();
+    expect(loginUrl(["- Terms of Service: https://example.com/terms", "- Privacy Policy: https://example.com/privacy"])).toBeNull();
     const osc = "\u001b]8;;https://example.com/oauth/authorize?x=1\u0007https://example.com/oauth/authorize?x=1\u001b]8;;\u0007";
     expect(loginUrl(["If the browser didn't open, visit:", osc])).toBe("https://example.com/oauth/authorize?x=1");
   });
