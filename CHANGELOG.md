@@ -6,6 +6,7 @@
 - Usage per Claude account in the settings: 5-hour and weekly bars, reset times, source and age. Read live one account at a time (default every 10 minutes), with back-off and Retry-After; falls back to Claude Code's cached value. Can be turned off.
 - *Sign in* button per account runs the CLI with the account's login folder and mirrors it inside the settings (screen, login link, menu keys, code field), so the settings stay open.
 - Settings show accounts as tiles per provider (two columns where there is room): actions as icons, badges for default, manual-only and limits, usage bars, agent count and freshness; *Add account* next to each provider.
+- Composer menu for running agents: the pill shows usage (`5h 9 · 7d 43`); the menu lists accounts with a check, usage and reset times, plus *Follow default* and *Manage accounts…* (opens the accounts screen). New agents get the same usage line in their account list.
 - Account in the composer: a choice for new agents (stored as agent metadata), and a pill with account and usage on running agents that switches the account for the next session.
 - The agent label `switchboard.account` now also applies at creation (Paseo 0.22 passes labels to the hook).
 - Fix: the automatic switch now starts from the account an agent was given via `SWITCHBOARD_ACCOUNT` (or its agent label), not from the default.

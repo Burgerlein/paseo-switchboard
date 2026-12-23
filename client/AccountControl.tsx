@@ -4,10 +4,10 @@ import {
   useComposer, useComposers, useRpc,
   type PluginComposerItemProps, type PluginComposerPillItemProps, type PluginComposerPillPopoverProps,
 } from "@getpaseo/plugin/client";
-import { ComposerPill, Select, useToast } from "@getpaseo/plugin/client/ui";
+import { ComposerPill, Icon, Select, useToast } from "@getpaseo/plugin/client/ui";
 import { actRpc, stateRpc, usageRpc, type SwitchboardView, type UsageView } from "../shared/rpc";
 import { providerOfAgent } from "../shared/env";
-import { accountChoices, pillLabel, ACCOUNT_KEY } from "../shared/composerView";
+import { accountChoices, effectiveAccount, pillLabel, usageLine, ACCOUNT_KEY } from "../shared/composerView";
 
 /** Accounts and usage, re-read every 30 s. The server decides when to ask the provider. */
 function useSwitchboard(): { view: SwitchboardView | null; usage: UsageView | null; reload(): void } {
@@ -35,11 +35,12 @@ export function DraftAccountSelect(_props: PluginComposerItemProps) {
   if (composer.context === "agent" || !provider || !view) return null;
   const chosen = composer.agent.metadata[ACCOUNT_KEY];
   const { value, options } = accountChoices(view, usage, provider, typeof chosen === "string" ? chosen : null);
+  const shown = options.find((o) => o.value === value);
   if (options.length <= 1) return null;
   return (
     <Select
-      title="Account"
-      icon="UserRound"
+      title={shown && shown.value !== "default" ? `Account: ${shown.label}` : "Account"}
+      icon="CircleUserRound"
       value={value}
       options={options}
       onValueChange={({ value: v }) => composer.setMetadata({ [ACCOUNT_KEY]: v === "default" ? null : v })}
@@ -47,7 +48,7 @@ export function DraftAccountSelect(_props: PluginComposerItemProps) {
   );
 }
 
-/** Running agent: shows its account and usage; a press opens the account list. */
+/** Running agent: shows its usage; a press opens the account menu. */
 export function AgentAccountPill({ agentId, openPopover }: PluginComposerPillItemProps) {
   const [composer] = useComposers({ agentId });
   const { view, usage, reload } = useSwitchboard();
@@ -55,17 +56,18 @@ export function AgentAccountPill({ agentId, openPopover }: PluginComposerPillIte
   if (!provider || !view) return null;
   const label = pillLabel(view, usage, provider, agentId);
   if (!label) return null;
+  const { account } = effectiveAccount(view, provider, agentId);
   return (
     <ComposerPill
-      icon="UserRound"
+      icon="CircleUserRound"
       label={label}
-      title="Account of this agent"
-      onPress={() => openPopover((p) => <AccountPopover {...p} provider={provider} view={view} usage={usage} onChanged={reload} />)}
+      title={account ? `Account: ${account.label}` : "Account: provider login"}
+      onPress={() => openPopover((p) => <AccountMenu {...p} provider={provider} view={view} usage={usage} onChanged={reload} />)}
     />
   );
 }
 
-function AccountPopover({ agentId, theme, close, provider, view, usage, onChanged }: PluginComposerPillPopoverProps & {
+function AccountMenu({ agentId, theme, close, openScreen, provider, view, usage, onChanged }: PluginComposerPillPopoverProps & {
   provider: NonNullable<ReturnType<typeof providerOfAgent>>;
   view: SwitchboardView;
   usage: UsageView | null;
@@ -74,30 +76,36 @@ function AccountPopover({ agentId, theme, close, provider, view, usage, onChange
   const act = useRpc(actRpc);
   const toast = useToast();
   const c = theme.colors;
-  const current = view.assignments[agentId] ?? null;
-  const { options } = accountChoices(view, usage, provider, null);
-  const pick = async (value: string) => {
-    const target = value === "default" ? null : view.accounts.find((a) => a.provider === provider && a.label === value) ?? null;
-    const r = await act({ type: "assign", agentId, accountId: target?.id ?? null });
+  const now = Date.now();
+  const { mine, pinned, account } = effectiveAccount(view, provider, agentId);
+  const def = mine.find((a) => a.isDefault) ?? null;
+  const assign = async (id: string | null, name: string) => {
+    const r = await act({ type: "assign", agentId, accountId: id });
     if (!r.ok) toast.show(r.error ?? "Failed.", { variant: "error" });
-    else toast.show(`Account set to ${target?.label ?? "default"}. Applies when the session restarts.`);
+    else toast.show(`${name}. Applies when the session restarts.`);
     onChanged();
     close();
   };
+  const row = (key: string, icon: string, title: string, sub: string | null, onPress: () => void, muted = false) => (
+    <Pressable key={key} onPress={onPress} accessibilityRole="menuitem"
+      style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => ({ flexDirection: "row", gap: 12, alignItems: "flex-start", paddingVertical: 8, paddingHorizontal: 12, borderRadius: 8, backgroundColor: pressed || hovered ? c.surface2 : "transparent" })}>
+      <View style={{ paddingTop: 1 }}><Icon name={icon} size={18} color={muted ? c.foregroundMuted : c.foreground} /></View>
+      <View style={{ flex: 1 }}>
+        <Text style={{ color: muted ? c.foregroundMuted : c.foreground, fontSize: 14 }}>{title}</Text>
+        {sub ? <Text style={{ color: c.foregroundMuted, fontSize: 12, marginTop: 2 }}>{sub}</Text> : null}
+      </View>
+    </Pressable>
+  );
   return (
-    <View style={{ padding: 8, minWidth: 220 }}>
-      {options.map((o) => {
-        const selected = o.value === "default" ? current === null : view.accounts.some((a) => a.id === current && a.label === o.value);
-        return (
-          <Pressable key={o.value} onPress={() => void pick(o.value)} style={{ paddingVertical: 8, paddingHorizontal: 10, borderRadius: 6, backgroundColor: selected ? c.surface2 : "transparent" }}>
-            <Text style={{ color: c.foreground, fontSize: 13 }}>{o.label}</Text>
-            {o.description ? <Text style={{ color: c.foregroundMuted, fontSize: 12 }}>{o.description}</Text> : null}
-          </Pressable>
-        );
+    <View style={{ padding: 6, minWidth: 280 }}>
+      {mine.map((a) => {
+        const current = a.id === account?.id;
+        const sub = [usageLine(usage?.readings[a.id], now), a.excludeFromAuto ? "not used automatically" : null].filter(Boolean).join(" · ") || null;
+        return row(a.id, current ? "CircleCheck" : "Circle", a.label, sub, () => { if (current) close(); else void assign(a.id, `Account set to ${a.label}`); }, current);
       })}
-      <Text style={{ color: c.foregroundMuted, fontSize: 11, paddingHorizontal: 10, paddingTop: 6 }}>
-        A change applies when the agent's session restarts.
-      </Text>
+      <View style={{ height: 1, backgroundColor: c.border, marginVertical: 6, marginHorizontal: 8 }} />
+      {pinned && row("default", "Undo2", def ? `Follow default (${def.label})` : "Follow default (provider login)", null, () => void assign(null, "Following the default"))}
+      {row("manage", "Users", "Manage accounts…", null, () => { close(); openScreen({ screenId: "accounts" }); })}
     </View>
   );
 }

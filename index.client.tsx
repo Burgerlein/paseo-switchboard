@@ -8,6 +8,8 @@ import { AgentAccountPill, DraftAccountSelect } from "./client/AccountControl";
 
 export default function contribute(client: PluginClientContext) {
   const offSettings = client.addSettingsScreen({ id: "accounts", title: "Accounts", icon: "Users", Component: SettingsScreen });
+  // Same screen outside the settings, so the composer menu can open it ("Manage accounts…").
+  const offScreen = client.addScreen({ id: "accounts", title: "Accounts", Component: SettingsScreen });
 
   // /account            -> list accounts of this agent's provider
   // /account <label>    -> use that account for this agent (next session start)
@@ -51,5 +53,5 @@ export default function contribute(client: PluginClientContext) {
   const offDraft = client.addComposerItem({ id: "account", Component: DraftAccountSelect });
   const offPill = client.addComposerPillItem({ id: "account", title: "Account", Component: AgentAccountPill });
 
-  return () => { offSettings(); offSlash(); offNote(); offDraft(); offPill(); };
+  return () => { offSettings(); offScreen(); offSlash(); offNote(); offDraft(); offPill(); };
 }
