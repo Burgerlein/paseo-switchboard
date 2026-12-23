@@ -12,7 +12,7 @@ An account switcher for [Paseo](https://paseo.sh) agents. Use several accounts p
 - **Automatic switch at a limit** ("5-hour limit reached" and similar), in an order you choose.
 - **Keep accounts out of the automatic switch.** Per account: *Do not use automatically* (never chosen by the switch, only when you pick it yourself) and *Lock as default* (can never become the default by accident). Example: a work account and a private one, and a limit must not silently move you to the work account.
 - **Privacy switch.** Addresses are hidden by default. See [Privacy](#privacy).
-- **Usage per account (Claude).** Bars for the 5-hour and weekly limits with reset times, read one account at a time every 10 minutes by default (5–60). On rate limits or errors the last value stays and reads slow down. Codex and Antigravity: not yet.
+- **Usage per account (Claude).** Bars for the 5-hour and weekly limits with reset times, read one account at a time every 10 minutes by default (5–60). On rate limits or errors the last value stays and reads slow down. Antigravity through `agy usage`; Codex: not yet.
 - **Sign in from the settings.** *Sign in* runs the provider's login command (`claude auth login`, `codex login`, `agy login`) with the account's own login folder in a background terminal and shows it inside the settings: a browser opens the login page, and there is a link and a field for the code. Without a workspace, the command is copied instead.
 
 ## Install

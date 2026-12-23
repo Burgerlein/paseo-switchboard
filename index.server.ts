@@ -10,6 +10,7 @@ import { applyOutcome, emptyReading, isDue, manualAllowed, type UsageReading } f
 import { parseSignInStatus, signInCommand, STATUS_COMMAND } from "./shared/signin";
 import { execFile } from "node:child_process";
 import { fetchClaudeUsage, readClaudeCache } from "./server/claude";
+import { fetchAgyUsage } from "./server/antigravity";
 import { loadUsage, saveUsage } from "./server/usageStore";
 import { isLimitMessage, nextForAgent, openSession } from "./shared/selection";
 import { assignAgent, findAccount } from "./shared/accounts";
@@ -101,10 +102,20 @@ export default function contribute(server: PluginServerContext) {
     if (!readings) readings = await loadUsage(dir);
     return readings;
   }
+  /** Providers whose usage the plugin can read. */
+  const READS_USAGE = new Set(["claude", "antigravity"]);
   async function readOne(id: string, configDir: string, live: boolean): Promise<void> {
     const all = await allReadings();
     const prev = all[id] ?? emptyReading();
     const now = Date.now();
+    const acc = findAccount(await current(), id);
+    if (acc?.provider === "antigravity") {
+      const read = live ? await fetchAgyUsage(acc) : { outcome: { kind: "failed", message: "live reading is off" } as const, plan: null };
+      if ("shape" in read && read.shape) await log(`antigravity usage answer not understood; shape: ${read.shape}`);
+      all[id] = { ...applyOutcome(prev, read.outcome, now, null), plan: read.plan ?? prev.plan ?? null };
+      if (read.outcome.kind !== "ok") await log(`usage for "${acc.label}": ${read.outcome.kind}`);
+      return;
+    }
     const read = live ? await fetchClaudeUsage(configDir, now) : { outcome: { kind: "failed", message: "live reading is off" } as const, plan: null };
     const outcome = read.outcome;
     const cache = outcome.kind === "ok" ? null : await readClaudeCache(configDir);
@@ -117,7 +128,7 @@ export default function contribute(server: PluginServerContext) {
   function usageView(s: SwitchboardState, all: Record<string, UsageReading>) {
     const out: Record<string, UsageReading> = {};
     for (const a of s.accounts) {
-      out[a.id] = a.provider === "claude" ? (all[a.id] ?? emptyReading()) : { ...emptyReading(), note: "Usage is not available for this provider yet." };
+      out[a.id] = READS_USAGE.has(a.provider) ? (all[a.id] ?? emptyReading()) : { ...emptyReading(), note: "Usage is not available for this provider yet." };
     }
     return { readings: out };
   }
@@ -131,7 +142,7 @@ export default function contribute(server: PluginServerContext) {
       const all = await allReadings();
       let changed = false;
       for (const a of s.accounts) {
-        if (a.provider !== "claude") continue;
+        if (!READS_USAGE.has(a.provider)) continue;
         if (force?.id && force.id !== a.id) continue;
         const r = all[a.id] ?? emptyReading();
         const now = Date.now();
@@ -178,7 +189,7 @@ export default function contribute(server: PluginServerContext) {
     });
     const status = parseSignInStatus(acc.provider, code, text);
     if (!status) return { known: false, loggedIn: false, plan: null };
-    if (status.loggedIn && acc.provider === "claude") {
+    if (status.loggedIn && READS_USAGE.has(acc.provider)) {
       // Fresh sign-in: read usage right away instead of waiting for the next interval.
       const all = await allReadings();
       all[id] = { ...(all[id] ?? emptyReading()), attemptedAt: null, retryAt: null, failures: 0 };

@@ -168,7 +168,7 @@ export function SettingsScreen({ theme }: PluginSurfaceProps) {
               {list.map((a, i) => (
                 <AccountTile key={a.id} account={a} reading={usage?.readings[a.id]} agents={agentCount(a.id)} signedIn={signedIn[a.id]} theme={theme} now={now}
                   actions={{
-                    refresh: p === "claude" ? () => void refresh(a.id) : undefined,
+                    refresh: p !== "codex" ? () => void refresh(a.id) : undefined,
                     toggleDefault: () => void run({ type: "setDefault", provider: p, id: a.isDefault ? null : a.id }),
                     toggleExclude: () => void run({ type: "exclude", id: a.id, value: !a.excludeFromAuto }),
                     toggleLock: () => void run({ type: "lock", id: a.id, value: !a.lockedAsDefault }),
@@ -180,7 +180,7 @@ export function SettingsScreen({ theme }: PluginSurfaceProps) {
                     signIn: () => void startSignIn(a.id),
                     remove: () => void run({ type: "remove", id: a.id }),
                   }}>
-                  {signing?.id === a.id && <SignInPanel accountId={a.id} provider={p} privacy={view.privacy} terminal={signing.terminal} theme={theme} onDone={finishSignIn} />}
+                  {signing?.id === a.id && <SignInPanel accountId={a.id} provider={p} privacy={view.privacy} onSignedIn={() => setSignedIn((m) => ({ ...m, [a.id]: true }))} terminal={signing.terminal} theme={theme} onDone={finishSignIn} />}
                 </AccountTile>
               ))}
             </View>

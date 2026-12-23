@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import type { PluginTheme } from "@getpaseo/plugin";
 import type { PluginPaseoApi } from "@getpaseo/plugin/client";
@@ -16,7 +16,7 @@ import type { PrivacyMode } from "../shared/types";
  * The sign-in terminal, mirrored inside the settings: screen text, a link to the login page,
  * keys for the CLI's menus and a field for the code. The settings stay open the whole time.
  */
-export function SignInPanel({ accountId, provider, privacy, terminal, theme, onDone }: { accountId: string; provider: string; privacy: PrivacyMode; terminal: PaseoTerminalHandle; theme: PluginTheme; onDone(): void }) {
+export function SignInPanel({ accountId, provider, privacy, terminal, theme, onDone, onSignedIn }: { accountId: string; provider: string; privacy: PrivacyMode; terminal: PaseoTerminalHandle; theme: PluginTheme; onDone(): void; onSignedIn(): void }) {
   const c = theme.colors;
   const [lines, setLines] = useState<string[]>([]);
   const [code, setCode] = useState("");
@@ -25,6 +25,9 @@ export function SignInPanel({ accountId, provider, privacy, terminal, theme, onD
   const [, setTick] = useState(0);
   const [signedIn, setSignedIn] = useState<{ plan: string | null } | null>(null);
   const status = useRpc(signInStatusRpc);
+  // Kept in a ref: the parent passes a new function on every render.
+  const onSignedInRef = useRef(onSignedIn);
+  onSignedInRef.current = onSignedIn;
   useEffect(() => {
     let alive = true;
     let failures = 0;
@@ -38,7 +41,7 @@ export function SignInPanel({ accountId, provider, privacy, terminal, theme, onD
   // Ask the CLI itself whether the folder holds a sign-in; independent of what the screen shows.
   useEffect(() => {
     let alive = true;
-    const check = () => status({ id: accountId }).then((r) => { if (alive && r.known && r.loggedIn) setSignedIn({ plan: r.plan }); }).catch(() => undefined);
+    const check = () => status({ id: accountId }).then((r) => { if (alive && r.known && r.loggedIn) { setSignedIn({ plan: r.plan }); onSignedInRef.current(); } }).catch(() => undefined);
     const t = setInterval(check, 4_000);
     return () => { alive = false; clearInterval(t); };
   }, [status, accountId]);
@@ -53,7 +56,7 @@ export function SignInPanel({ accountId, provider, privacy, terminal, theme, onD
     <View style={{ padding: 10, gap: 8, borderRadius: 8, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface1 }}>
       <Text style={{ color: c.foregroundMuted, fontSize: 12 }}>
         {done
-          ? `Signed in${signedIn?.plan ? ` (${signedIn.plan})` : ""}.${provider === "claude" ? " Usage is being read." : ""} Press Done to close.`
+          ? `Signed in${signedIn?.plan ? ` (${signedIn.plan})` : ""}.${provider !== "codex" ? " Usage is being read." : ""} Press Done to close.`
           : ended ? "The login command has ended. If you signed in, this updates within a few seconds; otherwise press Close and try again."
           : "A browser window opens the login page. Sign in there with this account (a private window avoids picking up another login). If a code is shown, paste it below. Use the keys for any questions the CLI asks first."}
       </Text>
