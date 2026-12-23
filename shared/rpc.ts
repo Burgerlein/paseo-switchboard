@@ -90,4 +90,11 @@ export const signInStatusRpc = defineRpc({
   output: z.object({ known: z.boolean(), loggedIn: z.boolean(), plan: z.string().nullable() }),
 });
 
+/** Switch an agent's account now: assign, reopen its session, continue if its last turn hit a limit. */
+export const switchAgentRpc = defineRpc({
+  name: "switchboard.switch-agent",
+  input: z.object({ agentId: z.string(), accountId: z.string().nullable() }),
+  output: z.object({ ok: z.boolean(), message: z.string() }),
+});
+
 export const diagnosticsRpc = defineRpc({ name: "switchboard.diagnostics", input: z.object({}), output: z.object({ text: z.string() }) });

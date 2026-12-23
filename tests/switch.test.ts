@@ -3,7 +3,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { addAccount, emptyState, setDefault } from "../shared/accounts";
-import { fullAccounts, nextForAgent } from "../shared/selection";
+import { fullAccounts, isLimitError, nextForAgent } from "../shared/selection";
+import { emptyReading, markLimited } from "../shared/usage";
 import { claudeProjectSlug, matchesProject } from "../shared/claudeProjects";
 import { carryClaudeHistory } from "../server/claudeHistory";
 import type { SwitchboardState } from "../shared/types";
@@ -70,5 +71,22 @@ describe("carrying history to the new account", () => {
   it("does nothing when the old account has no history for this folder", async () => {
     const root = await mkdtemp(join(tmpdir(), "sb-hist-")); dirs.push(root);
     expect(await carryClaudeHistory(join(root, "a"), join(root, "b"), "/nowhere")).toBe(0);
+  });
+});
+
+describe("limit notices", () => {
+  it("recognises Claude's 5-hour notice by code and by text", () => {
+    const msg = "You've hit your 5-hour limit · resets 6:30pm (Europe/Berlin)";
+    expect(isLimitError({ message: msg, code: "rate_limit" })).toBe(true);
+    expect(isLimitError({ message: msg })).toBe(true);
+    expect(isLimitError({ message: "You've hit your weekly limit" })).toBe(true);
+    expect(isLimitError({ message: "Not logged in · Please run /login", code: "authentication_failed" })).toBe(false);
+  });
+  it("marks the fullest window as full after a notice, even when the reading lagged", () => {
+    const r = { ...emptyReading(), windows: [{ id: "five_hour", label: "5-hour", usedPct: 96, resetsAt: "2026-01-01T15:00:00Z" }, { id: "seven_day", label: "Weekly", usedPct: 61, resetsAt: null }] };
+    const m = markLimited(r, T0);
+    expect(m.windows.map((w) => w.usedPct)).toEqual([100, 61]);
+    expect(fullAccounts({ x: m }, T0)).toEqual(["x"]);
+    expect(markLimited(undefined, T0).windows[0].usedPct).toBe(100);
   });
 });

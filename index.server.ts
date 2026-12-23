@@ -5,15 +5,15 @@ import { join } from "node:path";
 import { envForAccount, providerOfAgent } from "./shared/env";
 import { applyAction } from "./shared/actions";
 import { buildDiagnostics, displayAccount, redact } from "./shared/privacy";
-import { actRpc, diagnosticsRpc, settings, signInRpc, signInStatusRpc, stateRpc, usageRefreshRpc, usageRpc } from "./shared/rpc";
-import { applyOutcome, emptyReading, isDue, manualAllowed, type UsageReading } from "./shared/usage";
+import { actRpc, diagnosticsRpc, settings, signInRpc, signInStatusRpc, stateRpc, switchAgentRpc, usageRefreshRpc, usageRpc } from "./shared/rpc";
+import { applyOutcome, emptyReading, isDue, manualAllowed, markLimited, type UsageReading } from "./shared/usage";
 import { parseSignInStatus, signInCommand, STATUS_COMMAND } from "./shared/signin";
 import { execFile } from "node:child_process";
 import { fetchClaudeUsage, readClaudeCache } from "./server/claude";
 import { fetchAgyUsage } from "./server/antigravity";
 import { fetchCodexUsage } from "./server/codex";
 import { loadUsage, saveUsage } from "./server/usageStore";
-import { fullAccounts, isLimitMessage, nextForAgent, openSession, resolveForAgent } from "./shared/selection";
+import { fullAccounts, isLimitError, nextForAgent, openSession, resolveForAgent } from "./shared/selection";
 import { carryClaudeHistory } from "./server/claudeHistory";
 import { assignAgent, findAccount } from "./shared/accounts";
 import { toView } from "./shared/view";
@@ -265,19 +265,74 @@ export default function contribute(server: PluginServerContext) {
     }
   });
 
-  // Automatic switch on limit. Never touches the default; skips "do not use automatically" accounts.
+  /** Agents whose last turn failed at a usage limit; a switch then also continues the turn. */
+  const stoppedAtLimit = new Set<string>();
+
+  /**
+   * Reopens an agent's session on its (newly assigned) account. The session-open hook carries
+   * Claude's history over. Continues when the last turn stopped at a limit. A working agent is
+   * not interrupted.
+   */
+  async function reopen(paseo: PluginHookContext["paseo"], agentId: string, name: string): Promise<string> {
+    const handle = paseo.agents.ref(agentId);
+    const snap = await handle.refresh().catch(() => null);
+    const status = snap?.agent?.status ?? handle.current()?.status ?? null;
+    if (status === "running" || status === "initializing") {
+      await log(`agent ${agentId}: account set to "${name}"; agent is working, switch applies at its next session`);
+      return `Account set to ${name}. The agent is working; the new account applies at its next session.`;
+    }
+    try {
+      await handle.reload();
+    } catch (e) {
+      await log(`agent ${agentId}: account set to "${name}", but reopening the session failed: ${String(e)}`);
+      return `Account set to ${name}, but the session could not be reopened (${String(e).slice(0, 80)}). It applies at the next session.`;
+    }
+    if (stoppedAtLimit.has(agentId) && (await continueAfterSwitch())) {
+      stoppedAtLimit.delete(agentId);
+      await handle.send(CONTINUE_PROMPT).catch((e) => log(`agent ${agentId}: continue prompt failed: ${String(e)}`));
+      await log(`agent ${agentId}: switched to "${name}", session reopened, continued after the limit`);
+      return `Switched to ${name} and continued where the limit stopped it.`;
+    }
+    await log(`agent ${agentId}: switched to "${name}", session reopened`);
+    return `Switched to ${name}. Session reopened on the new account.`;
+  }
+
+  server.handle(switchAgentRpc, async ({ agentId, accountId }, ctx) => {
+    const target = accountId ? findAccount(await current(), accountId) : null;
+    const r = await update((st) => {
+      const was = target ? resolveForAgent(st, target.provider, agentId) : null;
+      const a = assignAgent(st, agentId, accountId);
+      // Sessions opened before this version have no record; remember where the history is.
+      if (!a.ok || !was || st.sessions?.[agentId]) return a;
+      return { ok: true, value: { ...a.value, sessions: { ...(a.value.sessions ?? {}), [agentId]: was.id } } };
+    });
+    if (!r.ok) return { ok: false, message: redact(r.error ?? "Failed.", await current(), await mode()) };
+    const acc = accountId ? findAccount(await current(), accountId) : null;
+    const name = acc ? displayAccount(acc, await mode()) : "the default";
+    return { ok: true, message: await reopen(ctx.paseo, agentId, name) };
+  });
+
+  // Switch at a limit. Never touches the default; skips "do not use automatically" and full accounts.
   const offTurn = server.on("agent.turn_ended", async ({ agent, outcome }, ctx) => {
-    if (outcome.kind !== "failed" || !isLimitMessage(outcome.error.message) || !(await autoSwitchOn())) return;
+    if (outcome.kind !== "failed" || !isLimitError(outcome.error)) return;
     const provider = providerOfAgent(agent.provider);
     if (!provider) return;
+    stoppedAtLimit.add(agent.id);
     const s = await current();
-    // Accounts already at a limit are skipped; unknown usage counts as free.
-    const full = fullAccounts(await allReadings(), Date.now());
     const labelRef = await labelOf(ctx, agent.id);
-    const next = nextForAgent(s, provider, agent.id, labelRef, full);
     const was = resolveForAgent(s, provider, agent.id, labelRef);
+    // The account that hit the limit counts as full until its reset, even if the last reading lagged.
+    if (was) {
+      const all = await allReadings();
+      all[was.id] = markLimited(all[was.id], Date.now());
+      await saveUsage(dir, all).catch(() => undefined);
+    }
+    await log(`limit hit on ${agent.id} (account "${was?.label ?? "provider login"}")`);
+    if (!(await autoSwitchOn())) return;
+    const full = fullAccounts(await allReadings(), Date.now());
+    const next = nextForAgent(s, provider, agent.id, labelRef, full);
     if (!next) {
-      await log(`limit hit on ${agent.id}; no free account is allowed for the automatic switch`);
+      await log(`limit hit on ${agent.id}; no free account is allowed for the automatic switch. Pick one in the composer menu to continue.`);
       return;
     }
     await update((st) => {
@@ -286,23 +341,13 @@ export default function contribute(server: PluginServerContext) {
       if (!r.ok || !was || st.sessions?.[agent.id]) return r;
       return { ok: true, value: { ...r.value, sessions: { ...(r.value.sessions ?? {}), [agent.id]: was.id } } };
     });
-    const st = await current();
-    const acc = findAccount(st, next.id);
+    const acc = findAccount(await current(), next.id);
     const name = acc ? displayAccount(acc, await mode()) : next.label;
     if (!(await continueAfterSwitch())) {
       await log(`limit hit on ${agent.id}; next session uses "${name}"`);
       return;
     }
-    // Reopen the session on the new account right away (the hook above carries the history over),
-    // then ask the agent to pick up where the limit stopped it.
-    try {
-      const handle = ctx.paseo.agents.ref(agent.id);
-      await handle.reload();
-      await handle.send(CONTINUE_PROMPT);
-      await log(`limit hit on ${agent.id}; switched to "${name}" and continued`);
-    } catch (e) {
-      await log(`limit hit on ${agent.id}; switched to "${name}", but reopening the session failed: ${String(e)}`);
-    }
+    await reopen(ctx.paseo, agent.id, name);
   });
 
   return () => {

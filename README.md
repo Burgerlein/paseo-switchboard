@@ -125,6 +125,8 @@ Tested with made-up accounts only: all account, default, lock, exclusion, order 
 
 **Switch inside a session (Paseo 0.22.1, separate Paseo home, made-up accounts `a` and `b` with a made-up history file):** after changing the agent's account and calling `reload()`, the session was reopened on `b` within half a second, and the plugin copied the working directory's session files from `a` to `b`. Not checked: a real usage limit, and whether Claude actually resumes the copied conversation with a real login.
 
+**Switch from the composer menu (same setup):** the server-side switch answered "Switched to a. Session reopened on the new account."; after the next message the Claude process ran with account `a`'s folder.
+
 ## Troubleshooting
 
 - `paseo plugin logs paseo-switchboard` shows the plugin log (already redacted).

@@ -5,7 +5,8 @@
 - Built against the Paseo plugin SDK 0.22.1; requires Paseo 0.22 or newer.
 - Usage per Claude account in the settings: 5-hour and weekly bars, reset times, source and age. Read live one account at a time (default every 10 minutes), with back-off and Retry-After; falls back to Claude Code's cached value. Can be turned off.
 - Switch inside a session: at a limit the agent moves to the next *free* account (accounts with a window at 100 % are skipped), its session is reopened on the new account and it is asked to continue. Claude conversations are carried over by copying the working directory's session files from the old account's folder (missing or newer files only; nothing is deleted). Setting *Continue on the new account at once* (on by default).
-- Picking another account in the composer menu or with `/account` reopens an idle agent's session at once.
+- Picking another account in the composer menu or with `/account` switches on the server: assign, reopen the session, and continue if the last turn stopped at a limit. A working agent is not interrupted.
+- Limit notices are recognised by Paseo's `rate_limit` code and by text such as "You've hit your 5-hour limit"; the account that hit it counts as full until its reset, even if the last reading was lower.
 - Claude plan per account (Max 20x, Max 5x, Pro, Team, …) as a badge, read from the same stored login as the usage; no extra request.
 - Sign-in state per account from the provider CLI (`claude auth status`, `codex login status`, `agy models`) as a badge, checked when the settings open and after *Done*.
 - Antigravity usage per account through `agy usage --json` in the account's environment (same interval and back-off as Claude); unknown answers are logged by shape only.

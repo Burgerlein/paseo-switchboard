@@ -1,29 +1,13 @@
 import { useCallback, useEffect, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import {
-  useComposer, useComposers, usePaseo, useRpc,
+  useComposer, useComposers, useRpc,
   type PluginComposerItemProps, type PluginComposerPillItemProps, type PluginComposerPillPopoverProps,
 } from "@getpaseo/plugin/client";
 import { ComposerPill, Icon, Select, useToast } from "@getpaseo/plugin/client/ui";
-import { actRpc, stateRpc, usageRpc, type SwitchboardView, type UsageView } from "../shared/rpc";
+import { stateRpc, switchAgentRpc, usageRpc, type SwitchboardView, type UsageView } from "../shared/rpc";
 import { providerOfAgent } from "../shared/env";
 import { accountChoices, effectiveAccount, pillLabel, usageLine, ACCOUNT_KEY } from "../shared/composerView";
-
-/**
- * Reopens an idle agent's session so the new account applies at once (the server carries the
- * conversation over). A working agent is left alone; its next session uses the new account.
- */
-export async function switchNow(paseo: ReturnType<typeof usePaseo>, agentId: string, name: string): Promise<string> {
-  const handle = paseo.agents.ref(agentId);
-  const status = (await handle.refresh().catch(() => null))?.agent?.status ?? handle.current()?.status;
-  if (status === "running" || status === "initializing") return `${name}. The agent is working; the new account applies at its next session.`;
-  try {
-    await handle.reload();
-    return `${name}. Session reopened on the new account.`;
-  } catch {
-    return `${name}. Applies when the session restarts.`;
-  }
-}
 
 /** Accounts and usage, re-read every 30 s. The server decides when to ask the provider. */
 function useSwitchboard(): { view: SwitchboardView | null; usage: UsageView | null; reload(): void } {
@@ -89,19 +73,17 @@ function AccountMenu({ agentId, theme, close, openScreen, provider, view, usage,
   usage: UsageView | null;
   onChanged(): void;
 }) {
-  const act = useRpc(actRpc);
+  const switchAgent = useRpc(switchAgentRpc);
   const toast = useToast();
-  const paseo = usePaseo();
   const c = theme.colors;
   const now = Date.now();
   const { mine, pinned, account } = effectiveAccount(view, provider, agentId);
   const def = mine.find((a) => a.isDefault) ?? null;
   const assign = async (id: string | null, name: string) => {
-    const r = await act({ type: "assign", agentId, accountId: id });
-    onChanged();
     close();
-    if (!r.ok) { toast.show(r.error ?? "Failed.", { variant: "error" }); return; }
-    toast.show(await switchNow(paseo, agentId, name));
+    const r = await switchAgent({ agentId, accountId: id }).catch((e: unknown) => ({ ok: false, message: String(e) }));
+    onChanged();
+    toast.show(r.message, r.ok ? undefined : { variant: "error" });
   };
   const row = (key: string, icon: string, title: string, sub: string | null, onPress: () => void, muted = false) => (
     <Pressable key={key} onPress={onPress} accessibilityRole="menuitem"

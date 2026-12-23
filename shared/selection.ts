@@ -153,7 +153,15 @@ const LIMIT_PATTERNS: RegExp[] = [
   /\bquota (?:exceeded|exhausted)\b/i,
   /\blimit reached\b.*\bresets?\b/i,
   /\binsufficient[_ ]quota\b/i,
+  // "You've hit your 5-hour limit · resets 6:30pm", "hit your weekly limit"
+  /\bhit your\b.{0,40}\blimit\b/i,
+  /\blimit\b.{0,10}·\s*resets?\b/i,
 ];
+
+/** A turn that failed at a usage limit: Paseo's error code first, the message text as a fallback. */
+export function isLimitError(error: { message: string; code?: string }): boolean {
+  return error.code === "rate_limit" || isLimitMessage(error.message);
+}
 
 export function isLimitMessage(text: string): boolean {
   return LIMIT_PATTERNS.some((p) => p.test(text));

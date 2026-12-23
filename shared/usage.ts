@@ -152,6 +152,20 @@ export function applyOutcome(
   }
 }
 
+/**
+ * After a limit notice: the fullest window counts as 100 % until its reset, even when the last
+ * reading was lower (readings lag behind). Unknown usage gets one window marked full.
+ */
+export function markLimited(r: UsageReading | undefined, now: number): UsageReading {
+  const base = r ?? emptyReading();
+  if (!base.windows.length) {
+    return { ...base, windows: [{ id: "limit", label: "Limit", usedPct: 100, resetsAt: new Date(now + 5 * 3_600_000).toISOString() }] };
+  }
+  let top = 0;
+  base.windows.forEach((w, i) => { if (w.usedPct > base.windows[top].usedPct) top = i; });
+  return { ...base, windows: base.windows.map((w, i) => (i === top ? { ...w, usedPct: Math.max(100, w.usedPct) } : w)) };
+}
+
 /** Highest used percentage across windows; null when nothing is known. */
 export function peakPct(r: UsageReading | undefined): number | null {
   if (!r || !r.windows.length) return null;

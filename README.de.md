@@ -125,6 +125,8 @@ Nur mit erfundenen Konten getestet: alle Regeln zu Konten, Standard, Sperre, Aus
 
 **Wechsel in der Sitzung (Paseo 0.22.1, getrenntes Paseo-Home, erfundene Konten `a` und `b` mit erfundener Verlaufsdatei):** Nach dem Umstellen des Kontos und `reload()` wurde die Sitzung in einer halben Sekunde auf `b` neu geöffnet, und das Plugin kopierte die Sitzungsdateien des Arbeitsverzeichnisses von `a` nach `b`. Nicht geprüft: ein echtes Limit und ob Claude das kopierte Gespräch mit echtem Login tatsächlich fortsetzt.
 
+**Wechsel aus dem Menü (gleicher Aufbau):** Der Wechsel auf dem Server meldete „Switched to a. Session reopened on the new account.“; nach der nächsten Nachricht lief der Claude-Prozess mit dem Ordner von Konto `a`.
+
 ## Fehlersuche
 
 - `paseo plugin logs paseo-switchboard` zeigt das (bereits geschwärzte) Protokoll.
