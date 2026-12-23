@@ -19,13 +19,15 @@ export function SignInPanel({ accountId, terminal, theme, onDone }: { accountId:
   const [lines, setLines] = useState<string[]>([]);
   const [code, setCode] = useState("");
   const [ended, setEnded] = useState(false);
+  const [startedAt] = useState(Date.now());
+  const [, setTick] = useState(0);
   const [signedIn, setSignedIn] = useState<{ plan: string | null } | null>(null);
   const status = useRpc(signInStatusRpc);
   useEffect(() => {
     let alive = true;
     let failures = 0;
     const read = () => terminal.capture({ stripAnsi: true })
-      .then((r) => { if (alive) { failures = 0; setLines(r.lines); } })
+      .then((r) => { if (alive) { failures = 0; setLines(r.lines); setTick((n) => n + 1); } })
       .catch(() => { failures += 1; if (alive && failures >= 3) setEnded(true); });
     void read();
     const t = setInterval(read, 1_000);
@@ -54,7 +56,9 @@ export function SignInPanel({ accountId, terminal, theme, onDone }: { accountId:
           : "A browser window opens the login page. Sign in there with this account (a private window avoids picking up another login). If a code is shown, paste it below. Use the keys for any questions the CLI asks first."}
       </Text>
       <View style={{ padding: 8, borderRadius: 6, backgroundColor: c.surface0 }}>
-        <Text selectable style={{ color: c.foreground, fontFamily: "Menlo", fontSize: 11 }}>{screenTail(lines).join("\n") || (ended ? "(terminal closed)" : "Starting…")}</Text>
+        <Text selectable style={{ color: c.foreground, fontFamily: "Menlo", fontSize: 11 }}>{screenTail(lines).join("\n") || (ended ? "(terminal closed)" : Date.now() - startedAt > 10_000
+          ? "No output yet. If this stays empty, the CLI ended without a word or is not installed where Paseo's daemon runs. Close and try again after updating the plugin."
+          : "Starting…")}</Text>
       </View>
       {url && (
         <ExternalLink href={url} accessibilityLabel="Open the login page">
