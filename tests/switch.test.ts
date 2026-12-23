@@ -6,7 +6,7 @@ import { addAccount, emptyState, setDefault } from "../shared/accounts";
 import { fullAccounts, isLimitError, nextForAgent } from "../shared/selection";
 import { emptyReading, markLimited } from "../shared/usage";
 import { claudeProjectSlug, matchesProject } from "../shared/claudeProjects";
-import { carryClaudeHistory } from "../server/claudeHistory";
+import { carryClaudeHistory, carryFromAccounts, carrySession, missingSessionId } from "../server/claudeHistory";
 import type { SwitchboardState } from "../shared/types";
 
 const T0 = Date.parse("2026-01-01T12:00:00Z");
@@ -88,5 +88,39 @@ describe("limit notices", () => {
     expect(m.windows.map((w) => w.usedPct)).toEqual([100, 61]);
     expect(fullAccounts({ x: m }, T0)).toEqual(["x"]);
     expect(markLimited(undefined, T0).windows[0].usedPct).toBe(100);
+  });
+});
+
+describe("finding a conversation in another account", () => {
+  const dirs: string[] = [];
+  afterEach(async () => { for (const d of dirs.splice(0)) await rm(d, { recursive: true, force: true }); });
+  const ID = "932e8108-b806-4fc3-9dd2-2caee0f06f11";
+  it("reads the session id from Claude's error", () => {
+    expect(missingSessionId(`Claude Code returned an error result: No conversation found with session ID: ${ID} (Claude config dir: /x)`)).toBe(ID);
+    expect(missingSessionId("You've hit your 5-hour limit")).toBeNull();
+  });
+  it("copies that session from whichever account has it", async () => {
+    const root = await mkdtemp(join(tmpdir(), "sb-sess-")); dirs.push(root);
+    const a = join(root, "a"); const b = join(root, "b"); const c = join(root, "c");
+    await mkdir(join(b, "projects", "-work-app", ID), { recursive: true });
+    await writeFile(join(b, "projects", "-work-app", `${ID}.jsonl`), "conversation");
+    await writeFile(join(b, "projects", "-work-app", ID, "sub.jsonl"), "subagent");
+    expect(await carrySession([a, b], c, ID)).toBe(true);
+    expect(await readFile(join(c, "projects", "-work-app", `${ID}.jsonl`), "utf8")).toBe("conversation");
+    expect(await readFile(join(c, "projects", "-work-app", ID, "sub.jsonl"), "utf8")).toBe("subagent");
+    expect(await carrySession([a], c, "00000000-0000-0000-0000-000000000000")).toBe(false);
+  });
+  it("brings a folder's sessions over from all other accounts", async () => {
+    const root = await mkdtemp(join(tmpdir(), "sb-all-")); dirs.push(root);
+    const cwd = "/work/app"; const slug = claudeProjectSlug(cwd);
+    const a = join(root, "a"); const b = join(root, "b"); const target = join(root, "t");
+    await mkdir(join(a, "projects", slug), { recursive: true });
+    await mkdir(join(b, "projects", slug), { recursive: true });
+    await writeFile(join(a, "projects", slug, "1.jsonl"), "from a");
+    await writeFile(join(b, "projects", slug, "2.jsonl"), "from b");
+    expect(await carryFromAccounts([a, b, target], target, cwd)).toBe(2);
+    expect((await readFile(join(target, "projects", slug, "1.jsonl"), "utf8"))).toBe("from a");
+    expect((await readFile(join(target, "projects", slug, "2.jsonl"), "utf8"))).toBe("from b");
+    expect(await carryFromAccounts([a, b], target, cwd)).toBe(0);
   });
 });

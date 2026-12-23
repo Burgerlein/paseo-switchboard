@@ -14,7 +14,7 @@ import { fetchAgyUsage } from "./server/antigravity";
 import { fetchCodexUsage } from "./server/codex";
 import { loadUsage, saveUsage } from "./server/usageStore";
 import { fullAccounts, isLimitError, nextForAgent, openSession, resolveForAgent } from "./shared/selection";
-import { carryClaudeHistory } from "./server/claudeHistory";
+import { carryFromAccounts, carrySession, missingSessionId } from "./server/claudeHistory";
 import { assignAgent, findAccount } from "./shared/accounts";
 import { toView } from "./shared/view";
 import { loadState, savePublic, saveState } from "./server/store";
@@ -24,6 +24,7 @@ const VERSION = "0.1.0";
 const LABEL_KEY = "switchboard.account";
 const ENV_KEY = "SWITCHBOARD_ACCOUNT";
 const ALLOWED_KEY = "SWITCHBOARD_ALLOWED";
+const CONTINUE_PROMPT_AFTER_RECOVERY = "The conversation was moved to another account and the session was reopened. My last message did not get through; continue where you left off.";
 const CONTINUE_PROMPT = "The previous account hit its usage limit, so this session now runs on another account. Continue where you left off.";
 
 export default function contribute(server: PluginServerContext) {
@@ -253,10 +254,15 @@ export default function contribute(server: PluginServerContext) {
       const chosen = account as Account | null;
       if (!chosen) return { ...request, env: restEnv };
       const before = previous as Account | null;
-      if (provider === "claude" && before && before.id !== chosen.id && request.reason !== "create") {
-        // The conversation lives in the old account's folder; copy it so the session can resume.
-        const copied = await carryClaudeHistory(before.configDir, chosen.configDir, request.cwd).catch(() => -1);
-        await log(`agent ${request.agentId}: moved from "${before.label}" to "${chosen.label}"; history files copied: ${copied}`);
+      if (provider === "claude" && request.reason !== "create") {
+        // A conversation lives in the folder of the account that wrote it last. Bring this working
+        // directory's sessions over from all other accounts (missing or newer files only), so the
+        // session resumes no matter which account it ran on before.
+        const others = (await current()).accounts.filter((a) => a.provider === "claude" && a.id !== chosen.id).map((a) => a.configDir);
+        const copied = await carryFromAccounts(others, chosen.configDir, request.cwd).catch(() => -1);
+        if (copied !== 0 || (before && before.id !== chosen.id)) {
+          await log(`agent ${request.agentId}: opens on "${chosen.label}"${before && before.id !== chosen.id ? ` (was "${before.label}")` : ""}; history files copied: ${copied}`);
+        }
       }
       await log(`agent ${request.agentId} (${provider}) starts with account "${chosen.label}"`);
       return { ...request, env: { ...restEnv, ...envForAccount(chosen) } };
@@ -312,9 +318,33 @@ export default function contribute(server: PluginServerContext) {
     return { ok: true, message: await reopen(ctx.paseo, agentId, name) };
   });
 
+  /** Session ids already recovered once, so a failing recovery cannot loop. */
+  const recoveredSessions = new Set<string>();
+
   // Switch at a limit. Never touches the default; skips "do not use automatically" and full accounts.
   const offTurn = server.on("agent.turn_ended", async ({ agent, outcome }, ctx) => {
-    if (outcome.kind !== "failed" || !isLimitError(outcome.error)) return;
+    if (outcome.kind !== "failed") return;
+    // Claude could not find the conversation in this account's folder: copy it over and retry.
+    const lost = providerOfAgent(agent.provider) === "claude" ? missingSessionId(outcome.error.message) : null;
+    if (lost && !recoveredSessions.has(lost)) {
+      recoveredSessions.add(lost);
+      const s = await current();
+      const acc = resolveForAgent(s, "claude", agent.id, await labelOf(ctx, agent.id));
+      if (!acc) return;
+      const others = s.accounts.filter((a) => a.provider === "claude" && a.id !== acc.id).map((a) => a.configDir);
+      const found = await carrySession(others, acc.configDir, lost).catch(() => false);
+      await log(`agent ${agent.id}: conversation ${lost.slice(0, 8)}… not in "${acc.label}"; ${found ? "copied from another account, reopening" : "not found in any account"}`);
+      if (!found) return;
+      try {
+        const handle = ctx.paseo.agents.ref(agent.id);
+        await handle.reload();
+        await handle.send(CONTINUE_PROMPT_AFTER_RECOVERY);
+      } catch (e) {
+        await log(`agent ${agent.id}: reopening after recovery failed: ${String(e)}`);
+      }
+      return;
+    }
+    if (!isLimitError(outcome.error)) return;
     const provider = providerOfAgent(agent.provider);
     if (!provider) return;
     stoppedAtLimit.add(agent.id);
