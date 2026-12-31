@@ -70,3 +70,17 @@ export function runLine(model: string | null | undefined, effort: string | null 
   const parts = [modelName(model), effort || null, usage].filter((p): p is string => !!p);
   return parts.length ? parts.join(" · ") : null;
 }
+
+/**
+ * Text for the sidebar entry: the default Claude account's usage ("5h 11 · 7d 60"), or "Limit"
+ * when one of its windows is full. Falls back to the first Claude account; null when nothing is known.
+ */
+export function sidebarSummary(view: SwitchboardView, usage: UsageView | null, now: number): { text: string; full: boolean } | null {
+  const claude = view.accounts.filter((a) => a.provider === "claude");
+  const acc = claude.find((a) => a.isDefault) ?? claude[0];
+  const r = acc ? usage?.readings[acc.id] : undefined;
+  if (!r?.windows.length) return null;
+  if (r.windows.some((w) => w.usedPct >= 100 && (!w.resetsAt || Date.parse(w.resetsAt) > now))) return { text: "Limit", full: true };
+  const text = usageShort(r);
+  return text ? { text, full: false } : null;
+}

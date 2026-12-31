@@ -10,7 +10,7 @@ import { providerOfAgent } from "../shared/env";
 import { accountChoices, effectiveAccount, modelName, pillLabel, runLine, usageLine, ACCOUNT_KEY } from "../shared/composerView";
 
 /** Accounts and usage, re-read every 30 s. The server decides when to ask the provider. */
-function useSwitchboard(): { view: SwitchboardView | null; usage: UsageView | null; reload(): void } {
+export function useSwitchboard(): { view: SwitchboardView | null; usage: UsageView | null; reload(): void } {
   const getState = useRpc(stateRpc);
   const getUsage = useRpc(usageRpc);
   const [view, setView] = useState<SwitchboardView | null>(null);

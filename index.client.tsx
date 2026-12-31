@@ -5,11 +5,14 @@ import { stateRpc, switchAgentRpc } from "./shared/rpc";
 import { providerOfAgent } from "./shared/env";
 import { SettingsScreen } from "./client/SettingsScreen";
 import { AgentAccountPill, DraftAccountSelect } from "./client/AccountControl";
+import { AccountsSidebarItem } from "./client/SidebarItem";
 
 export default function contribute(client: PluginClientContext) {
   const offSettings = client.addSettingsScreen({ id: "accounts", title: "Accounts", icon: "Users", Component: SettingsScreen });
   // Same screen outside the settings, so the composer menu can open it ("Manage accounts…").
   const offScreen = client.addScreen({ id: "accounts", title: "Accounts", Component: SettingsScreen });
+  // Entry in the sidebar header (also on mobile), like ZeroSub's, with the default account's usage.
+  const offSidebar = client.addSidebarHeaderItem({ id: "accounts", title: "Accounts", Component: AccountsSidebarItem });
 
   // /account            -> list accounts of this agent's provider
   // /account <label>    -> use that account for this agent (next session start)
@@ -53,5 +56,5 @@ export default function contribute(client: PluginClientContext) {
   const offDraft = client.addComposerItem({ id: "account", Component: DraftAccountSelect });
   const offPill = client.addComposerPillItem({ id: "account", title: "Account", Component: AgentAccountPill });
 
-  return () => { offSettings(); offScreen(); offSlash(); offNote(); offDraft(); offPill(); };
+  return () => { offSettings(); offScreen(); offSidebar(); offSlash(); offNote(); offDraft(); offPill(); };
 }
