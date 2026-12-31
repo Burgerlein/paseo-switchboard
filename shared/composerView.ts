@@ -56,3 +56,17 @@ export function pillLabel(view: SwitchboardView, usage: UsageView | null, provid
   if (!account) return "provider login";
   return usageShort(usage?.readings[account.id]) ?? account.label;
 }
+
+/** "claude-opus-5-5" → "Opus 5.5"; other ids stay as they are. */
+export function modelName(id: string | null | undefined): string | null {
+  if (!id) return null;
+  const m = id.match(/^claude-([a-z]+)-(\d+)(?:-(\d{1,2}))?(?:-\d{8})?$/i);
+  if (!m) return id;
+  return `${m[1].charAt(0).toUpperCase()}${m[1].slice(1)} ${m[2]}${m[3] ? `.${m[3]}` : ""}`;
+}
+
+/** "Opus 5.5 · high · 5h 8 · 7d 60" for the pill; missing parts are left out. */
+export function runLine(model: string | null | undefined, effort: string | null | undefined, usage: string | null): string | null {
+  const parts = [modelName(model), effort || null, usage].filter((p): p is string => !!p);
+  return parts.length ? parts.join(" · ") : null;
+}

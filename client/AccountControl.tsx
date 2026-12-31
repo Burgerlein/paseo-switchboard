@@ -7,7 +7,7 @@ import {
 import { ComposerPill, Icon, Select, useToast } from "@getpaseo/plugin/client/ui";
 import { stateRpc, switchAgentRpc, usageRpc, type SwitchboardView, type UsageView } from "../shared/rpc";
 import { providerOfAgent } from "../shared/env";
-import { accountChoices, effectiveAccount, pillLabel, usageLine, ACCOUNT_KEY } from "../shared/composerView";
+import { accountChoices, effectiveAccount, modelName, pillLabel, runLine, usageLine, ACCOUNT_KEY } from "../shared/composerView";
 
 /** Accounts and usage, re-read every 30 s. The server decides when to ask the provider. */
 function useSwitchboard(): { view: SwitchboardView | null; usage: UsageView | null; reload(): void } {
@@ -54,7 +54,11 @@ export function AgentAccountPill({ agentId, openPopover }: PluginComposerPillIte
   const { view, usage, reload } = useSwitchboard();
   const provider = providerOfAgent(composer?.agent.provider ?? "");
   if (!provider || !view) return null;
-  const label = pillLabel(view, usage, provider, agentId);
+  const model = composer?.agent.model ?? null;
+  const effort = composer?.agent.thinking ?? null;
+  const accountPart = pillLabel(view, usage, provider, agentId);
+  // No Switchboard accounts for this provider: no pill, as before.
+  const label = accountPart ? runLine(model, effort, accountPart) : null;
   if (!label) return null;
   const { account } = effectiveAccount(view, provider, agentId);
   return (
@@ -62,12 +66,14 @@ export function AgentAccountPill({ agentId, openPopover }: PluginComposerPillIte
       icon="CircleUserRound"
       label={label}
       title={account ? `Account: ${account.label}` : "Account: provider login"}
-      onPress={() => openPopover((p) => <AccountMenu {...p} provider={provider} view={view} usage={usage} onChanged={reload} />)}
+      onPress={() => openPopover((p) => <AccountMenu {...p} provider={provider} view={view} usage={usage} model={model} effort={effort} onChanged={reload} />)}
     />
   );
 }
 
-function AccountMenu({ agentId, theme, close, openScreen, provider, view, usage, onChanged }: PluginComposerPillPopoverProps & {
+function AccountMenu({ agentId, theme, close, openScreen, provider, view, usage, model, effort, onChanged }: PluginComposerPillPopoverProps & {
+  model: string | null;
+  effort: string | null;
   provider: NonNullable<ReturnType<typeof providerOfAgent>>;
   view: SwitchboardView;
   usage: UsageView | null;
@@ -97,6 +103,9 @@ function AccountMenu({ agentId, theme, close, openScreen, provider, view, usage,
   );
   return (
     <View style={{ padding: 6, minWidth: 280 }}>
+      <Text style={{ color: c.foregroundMuted, fontSize: 12, paddingHorizontal: 12, paddingTop: 6, paddingBottom: 4 }}>
+        {[account?.label ?? "provider login", modelName(model), effort ? `effort ${effort}` : null].filter(Boolean).join(" · ")}
+      </Text>
       {mine.map((a) => {
         const current = a.id === account?.id;
         const sub = [usageLine(usage?.readings[a.id], now), a.excludeFromAuto ? "not used automatically" : null].filter(Boolean).join(" · ") || null;

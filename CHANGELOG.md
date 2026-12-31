@@ -15,6 +15,7 @@
 - Codex usage and plan per account through `codex app-server` (`account/read`, `account/rateLimits/read`) in the account's environment; no token is read by the plugin.
 - *Sign in* button per account runs the CLI with the account's login folder and mirrors it inside the settings (screen, login link, menu keys, code field), so the settings stay open.
 - Settings show accounts as tiles per provider (two columns where there is room): actions as icons, badges for default, manual-only and limits, usage bars, agent count and freshness; *Add account* next to each provider.
+- The composer pill also shows the agent's model and effort (`Opus 5.5 · high · 5h 8 · 7d 60`); the menu names account, model and effort at the top.
 - Composer menu for running agents: the pill shows usage (`5h 9 · 7d 43`); the menu lists accounts with a check, usage and reset times, plus *Follow default* and *Manage accounts…* (opens the accounts screen). New agents get the same usage line in their account list.
 - Account in the composer: a choice for new agents (stored as agent metadata), and a pill with account and usage on running agents that switches the account for the next session.
 - The agent label `switchboard.account` now also applies at creation (Paseo 0.22 passes labels to the hook).
