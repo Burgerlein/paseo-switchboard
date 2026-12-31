@@ -73,6 +73,17 @@ Orchestrators and runners can use Switchboard without its screen. The contract i
 
 Example: `paseo run --env SWITCHBOARD_ACCOUNT=work --env SWITCHBOARD_ALLOWED=work,spare ...`
 
+**Spawning agents from an agent.** Paseo's MCP tool `create_agent` takes labels but no environment, so use labels:
+
+```json
+{ "title": "…", "provider": "claude/…", "initialPrompt": "…",
+  "labels": { "switchboard.account": "auto", "switchboard.allowed": "work,spare" } }
+```
+
+- `switchboard.account`: a label such as `work`, or `auto` for the freest account: allowed for the automatic switch, not at a limit, lowest usage (unknown usage counts as half full). The choice is made at the first session and kept.
+- `switchboard.allowed`: same as `SWITCHBOARD_ALLOWED`, for the automatic switch and for `auto`.
+- From the CLI: `paseo run --label switchboard.account=auto …` or `--env SWITCHBOARD_ACCOUNT=auto`.
+
 **Read file.** On every change Switchboard writes `<Paseo home>/switchboard/accounts.public.json` atomically:
 
 ```json

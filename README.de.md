@@ -73,6 +73,17 @@ Orchestrierer und Runner können Switchboard ohne Oberfläche nutzen. Der Vertra
 
 Beispiel: `paseo run --env SWITCHBOARD_ACCOUNT=work --env SWITCHBOARD_ALLOWED=work,spare ...`
 
+**Agenten aus einem Agenten starten.** Paseos MCP-Tool `create_agent` nimmt Labels, aber keine Umgebung, also Labels nutzen:
+
+```json
+{ "title": "…", "provider": "claude/…", "initialPrompt": "…",
+  "labels": { "switchboard.account": "auto", "switchboard.allowed": "work,spare" } }
+```
+
+- `switchboard.account`: ein Label wie `work`, oder `auto` für das freieste Konto: für den Auto-Wechsel erlaubt, nicht am Limit, geringster Verbrauch (unbekannter Verbrauch zählt als halb voll). Gewählt wird bei der ersten Sitzung, danach bleibt es.
+- `switchboard.allowed`: wie `SWITCHBOARD_ALLOWED`, für den Auto-Wechsel und für `auto`.
+- Per CLI: `paseo run --label switchboard.account=auto …` oder `--env SWITCHBOARD_ACCOUNT=auto`.
+
 **Lesedatei.** Bei jeder Änderung schreibt Switchboard `<Paseo-Home>/switchboard/accounts.public.json` atomar:
 
 ```json

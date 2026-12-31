@@ -24,6 +24,7 @@ const VERSION = "0.1.0";
 const LABEL_KEY = "switchboard.account";
 const ENV_KEY = "SWITCHBOARD_ACCOUNT";
 const ALLOWED_KEY = "SWITCHBOARD_ALLOWED";
+const ALLOWED_LABEL = "switchboard.allowed";
 const CONTINUE_PROMPT_AFTER_RECOVERY = "The conversation was moved to another account and the session was reopened. My last message did not get through; continue where you left off.";
 const CONTINUE_PROMPT = "The previous account hit its usage limit, so this session now runs on another account. Continue where you left off.";
 
@@ -236,12 +237,15 @@ export default function contribute(server: PluginServerContext) {
       const envRef = request.env[ENV_KEY] ?? null;
       // SWITCHBOARD_ALLOWED=<label,label> limits this agent's automatic switch.
       const allowedRef = request.env[ALLOWED_KEY] ?? null;
+      // Same as a label, for agents spawned through Paseo's MCP tools (labels, no env).
+      const allowedLabelRef = request.labels?.[ALLOWED_LABEL] ?? null;
+      const usage = await allReadings();
       let account: Account | null = null;
       let previous: Account | null = null;
       // An account chosen via the env is pinned, so the limit switch knows where the agent runs.
       // The account of each opened session is remembered, to carry history over on a switch.
       await update((s) => {
-        const opened = openSession(s, provider, request.agentId, { envRef, metaRef, labelRef, allowedRef });
+        const opened = openSession(s, provider, request.agentId, { envRef, metaRef, labelRef, allowedRef, allowedLabelRef, usage, now: Date.now() });
         account = opened.account;
         const prevId = s.sessions?.[request.agentId];
         previous = prevId ? findAccount(s, prevId) ?? null : null;

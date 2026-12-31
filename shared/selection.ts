@@ -48,6 +48,37 @@ export interface SessionRefs {
   labelRef?: string | null;
   /** SWITCHBOARD_ALLOWED from the agent's environment: comma-separated labels or ids. */
   allowedRef?: string | null;
+  /** "switchboard.allowed" agent label, same format; used when the environment has none. */
+  allowedLabelRef?: string | null;
+  /** Last usage per account id, for the value "auto". */
+  usage?: Record<string, { windows: { usedPct: number; resetsAt: string | null }[] }>;
+  now?: number;
+}
+
+/** The account value that asks Switchboard to pick the freest allowed account. */
+export const AUTO = "auto";
+
+/**
+ * Freest account for a new agent: allowed for the automatic switch, not at a limit, within
+ * `allowedIds` if given, with the lowest peak usage. Unknown usage counts as half full, so a
+ * measured free account wins over an unknown one. Ties follow the switch order.
+ */
+export function pickAuto(
+  state: SwitchboardState,
+  provider: Provider,
+  usage: Record<string, { windows: { usedPct: number; resetsAt: string | null }[] }>,
+  now: number,
+  allowedIds?: readonly string[] | null,
+): Account | null {
+  const full = new Set(fullAccounts(usage, now));
+  const score = (id: string) => {
+    const w = usage[id]?.windows ?? [];
+    return w.length ? Math.max(...w.map((x) => x.usedPct)) : 50;
+  };
+  const candidates = autoCandidates(state, provider).filter((a) => !full.has(a.id) && (!allowedIds || allowedIds.includes(a.id)));
+  let best: Account | null = null;
+  for (const a of candidates) if (!best || score(a.id) < score(best.id)) best = a;
+  return best;
 }
 
 /**
@@ -76,15 +107,25 @@ export function openSession(
   agentId: string,
   refs: SessionRefs,
 ): { account: Account | null; state: SwitchboardState } {
-  const explicit = refs.envRef || refs.metaRef || null;
-  const account = resolveForAgent(state, provider, agentId, explicit || refs.labelRef);
+  const allowed = parseAllowed(state, provider, refs.allowedRef || refs.allowedLabelRef);
+  const isAuto = (v: string | null | undefined) => !!v && v.trim().toLowerCase() === AUTO;
+  const pinned = state.assignments[agentId];
+  const hasPin = !!pinned && findAccount(state, pinned)?.provider === provider;
+  // "auto" (from env, metadata or label) picks once and is pinned, so later sessions do not hop.
+  const wantsAuto = isAuto(refs.envRef) || isAuto(refs.metaRef) || (!refs.envRef && !refs.metaRef && isAuto(refs.labelRef));
+  if (wantsAuto && !hasPin) {
+    const picked = pickAuto(state, provider, refs.usage ?? {}, refs.now ?? Date.now(), allowed ?? state.allowed[agentId]);
+    let next = state;
+    if (allowed && !sameList(state.allowed[agentId], allowed)) next = { ...next, allowed: { ...next.allowed, [agentId]: allowed } };
+    if (!picked) return { account: resolveAccount(state, provider), state: next };
+    return { account: picked, state: { ...next, assignments: { ...next.assignments, [agentId]: picked.id } } };
+  }
+  const explicit = (isAuto(refs.envRef) ? null : refs.envRef) || (isAuto(refs.metaRef) ? null : refs.metaRef) || null;
+  const account = resolveForAgent(state, provider, agentId, explicit || (isAuto(refs.labelRef) ? null : refs.labelRef));
   let next = state;
-  const allowed = parseAllowed(state, provider, refs.allowedRef);
   if (allowed && !sameList(state.allowed[agentId], allowed)) {
     next = { ...next, allowed: { ...next.allowed, [agentId]: allowed } };
   }
-  const pinned = state.assignments[agentId];
-  const hasPin = !!pinned && findAccount(state, pinned)?.provider === provider;
   const fromEnv = explicit ? findByRef(state, provider, explicit) : undefined;
   if (!hasPin && fromEnv && fromEnv.id === account?.id) {
     next = { ...next, assignments: { ...next.assignments, [agentId]: fromEnv.id } };

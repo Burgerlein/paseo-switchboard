@@ -19,6 +19,7 @@
 - Account in the composer: a choice for new agents (stored as agent metadata), and a pill with account and usage on running agents that switches the account for the next session.
 - The agent label `switchboard.account` now also applies at creation (Paseo 0.22 passes labels to the hook).
 - Fix: the automatic switch now starts from the account an agent was given via `SWITCHBOARD_ACCOUNT` (or its agent label), not from the default.
+- Account value `auto` (label, composer metadata or `SWITCHBOARD_ACCOUNT`): the freest allowed account at the first session, then kept. Label `switchboard.allowed` works like `SWITCHBOARD_ALLOWED`, so agents spawned through Paseo's MCP tools can use both.
 - `SWITCHBOARD_ALLOWED=<label,label>` limits an agent's automatic switch to the listed accounts.
 - `accounts.public.json`: read file for other tools with labels, switches and assignments only.
 - README: "Integration for other tools".
